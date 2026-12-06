@@ -14,14 +14,9 @@ const BARANGAYS = [
   "Talimunduc San Miguel", "Telabanca", "Tinang"
 ];
 
-const LONG_VIBRATE_PATTERN = [
-  800, 250, 800, 250, 800, 250,
-  1000, 250, 1000, 250, 1000, 250,
-  1200, 250, 1200
-];
-
+const CONTINUOUS_VIBRATE_PATTERN = [900, 150, 900];
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
-const VIBRATE_CYCLE_MS = 7500;
+const VIBRATE_CYCLE_MS = 2100;
 
 function calculateAgeFromBirthday(birthdayStr) {
   if (!birthdayStr) return "";
@@ -101,7 +96,8 @@ export default function PatientPortal() {
         stopVibration();
         return;
       }
-      navigator.vibrate(LONG_VIBRATE_PATTERN);
+      navigator.vibrate(0);
+      navigator.vibrate(CONTINUOUS_VIBRATE_PATTERN);
     };
 
     const currentStatus = ticketData?.status;
