@@ -1,7 +1,7 @@
 import { QRCodeSVG } from "qrcode.react";
 
 const PERMANENT_PORTAL_URL =
-  import.meta.env.VITE_PUBLIC_URL || "https://your-project.vercel.app";
+  import.meta.env.VITE_PUBLIC_URL || "[https://concepcion-pharmacy.vercel.app](https://concepcion-pharmacy.vercel.app)";
 
 export default function QrPoster() {
   return (
