@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { db } from "../firebase";
 import { collection, addDoc, doc, onSnapshot, serverTimestamp } from "firebase/firestore";
 
@@ -31,11 +31,26 @@ function calculateAgeFromBirthday(birthdayStr) {
   return age >= 0 ? String(age) : "";
 }
 
+function formatBirthdayDisplay(birthday) {
+  if (!birthday) return "";
+  if (typeof birthday === "string") {
+    const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(birthday.trim());
+    if (isoMatch) {
+      const month = String(Number(isoMatch[2])).padStart(2, "0");
+      const day = String(Number(isoMatch[3])).padStart(2, "0");
+      const year = isoMatch[1];
+      return `${month}/${day}/${year}`;
+    }
+  }
+  return String(birthday);
+}
+
 export default function PatientPortal() {
   const [ticketId, setTicketId] = useState(localStorage.getItem("activeTicketId") || null);
   const [ticketData, setTicketData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [medicineInput, setMedicineInput] = useState("");
+  const prevStatusRef = useRef(null);
   const [form, setForm] = useState({
     name: "",
     birthday: "",
@@ -53,6 +68,18 @@ export default function PatientPortal() {
     });
     return () => unsub();
   }, [ticketId]);
+
+  useEffect(() => {
+    const currentStatus = ticketData?.status;
+    if (!currentStatus) return;
+
+    if (currentStatus === "ready" && prevStatusRef.current !== "ready") {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate([300, 150, 300, 150, 400]);
+      }
+    }
+    prevStatusRef.current = currentStatus;
+  }, [ticketData?.status, ticketData?.calledAt]);
 
   const handleBirthdayChange = (e) => {
     const nextBirthday = e.target.value;
@@ -148,6 +175,7 @@ export default function PatientPortal() {
         : ticketData.medicine
           ? [ticketData.medicine]
           : [];
+    const formattedBirthday = formatBirthdayDisplay(ticketData.birthday);
 
     return (
       <div className="min-h-screen bg-slate-100 p-4 flex items-center justify-center">
@@ -178,8 +206,8 @@ export default function PatientPortal() {
 
           <div className="text-left text-sm text-slate-600 space-y-1 border-t pt-4">
             <p><strong>Patient:</strong> {ticketData.name} ({ticketData.age} yrs)</p>
-            {ticketData.birthday && (
-              <p><strong>Birthday:</strong> {ticketData.birthday}</p>
+            {formattedBirthday && (
+              <p><strong>Birthday:</strong> {formattedBirthday}</p>
             )}
             <p><strong>Barangay:</strong> {ticketData.barangay}</p>
             <div>

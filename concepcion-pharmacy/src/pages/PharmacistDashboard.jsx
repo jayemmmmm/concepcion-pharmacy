@@ -216,6 +216,9 @@ export default function PharmacistDashboard() {
           ""
         ).trim();
       }
+      if (status === "ready") {
+        payload.calledAt = serverTimestamp();
+      }
       if (status === "dispensed") {
         payload.dispensedAt = serverTimestamp();
       }
