@@ -32,6 +32,45 @@ function formatDispensedDate(dispensedAt) {
   return date.toLocaleDateString("en-US", options);
 }
 
+function formatBirthday(birthday) {
+  if (!birthday) return "";
+  const options = {
+    month: "2-digit",
+    day: "2-digit",
+    year: "numeric",
+  };
+
+  if (typeof birthday.toDate === "function") {
+    const d = birthday.toDate();
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", options);
+  }
+
+  if (typeof birthday === "string") {
+    const trimmed = birthday.trim();
+    const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+    if (isoMatch) {
+      const month = String(Number(isoMatch[2])).padStart(2, "0");
+      const day = String(Number(isoMatch[3])).padStart(2, "0");
+      const year = isoMatch[1];
+      return `${month}/${day}/${year}`;
+    }
+
+    const slashMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(trimmed);
+    if (slashMatch) {
+      const month = String(Number(slashMatch[1])).padStart(2, "0");
+      const day = String(Number(slashMatch[2])).padStart(2, "0");
+      const year =
+        slashMatch[3].length === 2 ? `20${slashMatch[3]}` : slashMatch[3];
+      return `${month}/${day}/${year}`;
+    }
+
+    return trimmed;
+  }
+
+  const d = new Date(birthday);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", options);
+}
+
 function normalizeDateQuery(raw) {
   const cleaned = (raw || "").trim();
   if (!cleaned) return "";
@@ -215,6 +254,7 @@ export default function PharmacistDashboard() {
                   philhealthDrafts[req.id] ?? req.philhealthId ?? "";
                 const currentFacility =
                   facilityDrafts[req.id] ?? req.facility ?? "";
+                const formattedBday = formatBirthday(req.birthday);
 
                 return (
                   <div
@@ -235,7 +275,8 @@ export default function PharmacistDashboard() {
                         )}
                         <h2 className="text-lg font-bold text-slate-800 mt-1">{req.name}</h2>
                         <p className="text-sm text-slate-500">
-                          Age: {req.age} • Brgy. {req.barangay}
+                          Age: {req.age}
+                          {formattedBday ? ` • Bday: ${formattedBday}` : ""} • Brgy. {req.barangay}
                         </p>
                       </div>
                       <span className="px-3 py-1 rounded-full text-xs font-bold uppercase bg-blue-100 text-blue-800">
@@ -373,55 +414,60 @@ export default function PharmacistDashboard() {
             </div>
           ) : (
             <div className="grid md:grid-cols-2 gap-4">
-              {filteredDispensedRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 opacity-90"
-                >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="text-lg font-extrabold text-slate-800">
-                        {req.queueNumber}
+              {filteredDispensedRequests.map((req) => {
+                const formattedBday = formatBirthday(req.birthday);
+
+                return (
+                  <div
+                    key={req.id}
+                    className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 opacity-90"
+                  >
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <span className="text-lg font-extrabold text-slate-800">
+                          {req.queueNumber}
+                        </span>
+                        <span className="ml-2 text-base font-bold text-slate-800">
+                          {req.name}
+                        </span>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Age: {req.age}
+                          {formattedBday ? ` • Bday: ${formattedBday}` : ""} • Brgy. {req.barangay}
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-800">
+                        DISPENSED
                       </span>
-                      <span className="ml-2 text-base font-bold text-slate-800">
-                        {req.name}
-                      </span>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Age: {req.age} • Brgy. {req.barangay}
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t text-sm text-slate-700 space-y-1">
+                      <p className="font-semibold text-emerald-700">💊 {req.medicine}</p>
+                      {req.philhealthId && (
+                        <p className="text-xs text-slate-600">
+                          <strong>PhilHealth:</strong> {req.philhealthId}
+                        </p>
+                      )}
+                      {req.facility && (
+                        <p className="text-xs text-slate-600">
+                          <strong>Facility:</strong> {req.facility}
+                        </p>
+                      )}
+                      <p className="text-xs font-medium text-slate-600 pt-1">
+                        Date Dispensed: {formatDispensedDate(req.dispensedAt)}
                       </p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-800">
-                      DISPENSED
-                    </span>
-                  </div>
 
-                  <div className="mt-3 pt-3 border-t text-sm text-slate-700 space-y-1">
-                    <p className="font-semibold text-emerald-700">💊 {req.medicine}</p>
-                    {req.philhealthId && (
-                      <p className="text-xs text-slate-600">
-                        <strong>PhilHealth:</strong> {req.philhealthId}
-                      </p>
-                    )}
-                    {req.facility && (
-                      <p className="text-xs text-slate-600">
-                        <strong>Facility:</strong> {req.facility}
-                      </p>
-                    )}
-                    <p className="text-xs font-medium text-slate-600 pt-1">
-                      Date Dispensed: {formatDispensedDate(req.dispensedAt)}
-                    </p>
+                    <div className="mt-3 pt-3 border-t flex justify-end">
+                      <button
+                        onClick={() => deleteRequest(req.id, req.queueNumber, req.name)}
+                        className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold rounded-lg border border-red-200"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="mt-3 pt-3 border-t flex justify-end">
-                    <button
-                      onClick={() => deleteRequest(req.id, req.queueNumber, req.name)}
-                      className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold rounded-lg border border-red-200"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
