@@ -277,6 +277,13 @@ export default function PharmacistDashboard() {
     await deleteDoc(doc(db, "requests", id));
   };
 
+  const handleExportToExcel = () => {
+    exportDispensedToExcel(filteredDispensedRequests, {
+      dateFilter: dateFilter.trim(),
+      nameFilter: nameFilter.trim(),
+    });
+  };
+
   const hasDispensedFilter = Boolean(nameFilter.trim() || dateFilter.trim());
 
   return (
@@ -439,7 +446,7 @@ export default function PharmacistDashboard() {
               )}
               <button
                 type="button"
-                onClick={() => exportDispensedToExcel(filteredDispensedRequests)}
+                onClick={handleExportToExcel}
                 disabled={filteredDispensedRequests.length === 0}
                 className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-sm font-semibold rounded-xl shadow-sm"
               >
