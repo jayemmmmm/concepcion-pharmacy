@@ -93,6 +93,45 @@ function saveRecentTicket(entry) {
   }
 }
 
+function RecentTicketPill({ item, onSelect }) {
+  const [liveStatus, setLiveStatus] = useState(item.status || "waiting");
+  const [liveQueueNumber, setLiveQueueNumber] = useState(item.queueNumber);
+  const [liveName, setLiveName] = useState(item.name);
+
+  useEffect(() => {
+    if (!item?.id) return;
+    const unsub = onSnapshot(doc(db, "requests", item.id), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data.status) setLiveStatus(data.status);
+        if (data.queueNumber) setLiveQueueNumber(data.queueNumber);
+        if (data.name) setLiveName(data.name);
+      }
+    });
+    return () => unsub();
+  }, [item?.id]);
+
+  const isReady = liveStatus === "ready";
+  const isDispensed = liveStatus === "dispensed";
+
+  const pillClasses = isReady
+    ? "bg-amber-400 text-slate-950 border-amber-600 ring-2 ring-amber-300 animate-pulse"
+    : isDispensed
+      ? "bg-slate-100 text-slate-500 border-slate-300 hover:bg-slate-200"
+      : "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100";
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item.id)}
+      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${pillClasses}`}
+    >
+      {liveQueueNumber} • {liveName}
+      {isReady ? " • READY!" : isDispensed ? " • Claimed" : ""}
+    </button>
+  );
+}
+
 export default function PatientPortal() {
   const [ticketId, setTicketId] = useState(localStorage.getItem("activeTicketId") || null);
   const [ticketData, setTicketData] = useState(null);
@@ -401,14 +440,11 @@ export default function PatientPortal() {
             </p>
             <div className="flex flex-wrap gap-2">
               {recentTickets.map((item) => (
-                <button
+                <RecentTicketPill
                   key={item.id}
-                  type="button"
-                  onClick={() => handleSelectTicket(item.id)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100"
-                >
-                  {item.queueNumber} • {item.name}
-                </button>
+                  item={item}
+                  onSelect={handleSelectTicket}
+                />
               ))}
             </div>
           </div>
