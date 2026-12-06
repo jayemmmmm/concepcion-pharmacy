@@ -14,6 +14,12 @@ const BARANGAYS = [
   "Talimunduc San Miguel", "Telabanca", "Tinang"
 ];
 
+const LONG_VIBRATE_PATTERN = [
+  800, 250, 800, 250, 800, 250,
+  1000, 250, 1000, 250, 1000, 250,
+  1200, 250, 1200
+];
+
 function calculateAgeFromBirthday(birthdayStr) {
   if (!birthdayStr) return "";
   const parts = birthdayStr.split("-").map(Number);
@@ -51,6 +57,7 @@ export default function PatientPortal() {
   const [loading, setLoading] = useState(false);
   const [medicineInput, setMedicineInput] = useState("");
   const prevStatusRef = useRef(null);
+  const vibrateLoopRef = useRef(null);
   const [form, setForm] = useState({
     name: "",
     birthday: "",
@@ -70,15 +77,40 @@ export default function PatientPortal() {
   }, [ticketId]);
 
   useEffect(() => {
+    const stopVibration = () => {
+      if (vibrateLoopRef.current) {
+        clearInterval(vibrateLoopRef.current);
+        vibrateLoopRef.current = null;
+      }
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(0);
+      }
+    };
+
     const currentStatus = ticketData?.status;
-    if (!currentStatus) return;
+    if (!currentStatus) return stopVibration;
 
     if (currentStatus === "ready" && prevStatusRef.current !== "ready") {
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        navigator.vibrate([300, 150, 300, 150, 400]);
+        stopVibration();
+        navigator.vibrate(LONG_VIBRATE_PATTERN);
+        // Repeat the long pattern every 7.5s for up to ~30s while status stays "ready"
+        let repeats = 0;
+        vibrateLoopRef.current = setInterval(() => {
+          repeats += 1;
+          if (repeats >= 3) {
+            stopVibration();
+            return;
+          }
+          navigator.vibrate(LONG_VIBRATE_PATTERN);
+        }, 7500);
       }
+    } else if (currentStatus !== "ready") {
+      stopVibration();
     }
+
     prevStatusRef.current = currentStatus;
+    return stopVibration;
   }, [ticketData?.status, ticketData?.calledAt]);
 
   const handleBirthdayChange = (e) => {
