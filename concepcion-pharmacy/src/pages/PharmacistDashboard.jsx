@@ -36,6 +36,16 @@ function formatDispensedDate(dispensedAt) {
   return date.toLocaleDateString("en-US", options);
 }
 
+function formatFullDispensedDate(dispensedAt) {
+  const date = resolveDateValue(dispensedAt);
+  const targetDate = date || new Date();
+  return targetDate.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 function formatDispensedTime(dispensedAt) {
   const date = resolveDateValue(dispensedAt);
   if (!date) return "";
@@ -177,16 +187,33 @@ export default function PharmacistDashboard() {
           .split("/")
           .map((part) => String(Number(part)))
           .join("/");
+        const fullDateLabel = formatFullDispensedDate(req.dispensedAt).toLowerCase();
         const matchesDate =
           formatted === normalizedDateQ ||
           formatted.includes(dateQ) ||
-          compact === dateQ.replace(/^0+/, "").replace(/\/0+/g, "/");
+          compact === dateQ.replace(/^0+/, "").replace(/\/0+/g, "/") ||
+          fullDateLabel.includes(dateQ.toLowerCase());
         if (!matchesDate) return false;
       }
 
       return true;
     });
   }, [dispensedRequests, nameFilter, dateFilter]);
+
+  const groupedDispensedByDate = useMemo(() => {
+    const groupsMap = new Map();
+    for (const req of filteredDispensedRequests) {
+      const dateKey = formatFullDispensedDate(req.dispensedAt);
+      if (!groupsMap.has(dateKey)) {
+        groupsMap.set(dateKey, []);
+      }
+      groupsMap.get(dateKey).push(req);
+    }
+    return Array.from(groupsMap.entries()).map(([dateLabel, items]) => ({
+      dateLabel,
+      items,
+    }));
+  }, [filteredDispensedRequests]);
 
   const persistField = async (id, field, value) => {
     const timerKey = `${id}-${field}`;
@@ -376,7 +403,7 @@ export default function PharmacistDashboard() {
         </div>
 
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-xl font-bold text-slate-800">
                 Dispensed Patients ({filteredDispensedRequests.length})
@@ -421,7 +448,7 @@ export default function PharmacistDashboard() {
             </div>
           </div>
 
-          {filteredDispensedRequests.length === 0 ? (
+          {groupedDispensedByDate.length === 0 ? (
             <div className="bg-white p-6 rounded-2xl text-center text-slate-500 border">
               {hasDispensedFilter
                 ? `No dispensed patients found${
@@ -430,63 +457,78 @@ export default function PharmacistDashboard() {
                 : "No dispensed patients yet."}
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 gap-4">
-              {filteredDispensedRequests.map((req) => {
-                const formattedBday = formatBirthday(req.birthday);
-                const dispensedTime = formatDispensedTime(req.dispensedAt);
-
-                return (
-                  <div
-                    key={req.id}
-                    className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 opacity-90"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <span className="text-lg font-extrabold text-slate-800">
-                          {req.queueNumber}
-                        </span>
-                        <span className="ml-2 text-base font-bold text-slate-800">
-                          {req.name}
-                        </span>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Age: {req.age}
-                          {formattedBday ? ` • Bday: ${formattedBday}` : ""} • Brgy. {req.barangay}
-                        </p>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-800">
-                        DISPENSED
-                      </span>
-                    </div>
-
-                    <div className="mt-3 pt-3 border-t text-sm text-slate-700 space-y-1">
-                      <p className="font-semibold text-emerald-700">💊 {req.medicine}</p>
-                      {req.philhealthId && (
-                        <p className="text-xs text-slate-600">
-                          <strong>PhilHealth:</strong> {req.philhealthId}
-                        </p>
-                      )}
-                      {req.facility && (
-                        <p className="text-xs text-slate-600">
-                          <strong>Facility:</strong> {req.facility}
-                        </p>
-                      )}
-                      <p className="text-xs font-medium text-slate-600 pt-1">
-                        Date Dispensed: {formatDispensedDate(req.dispensedAt)}
-                        {dispensedTime ? ` • Time: ${dispensedTime}` : ""}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 pt-3 border-t flex justify-end">
-                      <button
-                        onClick={() => deleteRequest(req.id, req.queueNumber, req.name)}
-                        className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold rounded-lg border border-red-200"
-                      >
-                        Delete
-                      </button>
-                    </div>
+            <div className="space-y-7">
+              {groupedDispensedByDate.map((group) => (
+                <div key={group.dateLabel} className="space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-300 pb-2">
+                    <h3 className="text-lg font-bold text-slate-800">
+                      {group.dateLabel}
+                    </h3>
+                    <span className="text-xs font-semibold text-slate-500">
+                      {group.items.length} {group.items.length === 1 ? "record" : "records"}
+                    </span>
                   </div>
-                );
-              })}
+
+                  <div className="grid md:grid-cols-2 gap-4">
+                    {group.items.map((req) => {
+                      const formattedBday = formatBirthday(req.birthday);
+                      const dispensedTime = formatDispensedTime(req.dispensedAt);
+
+                      return (
+                        <div
+                          key={req.id}
+                          className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 opacity-90"
+                        >
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <span className="text-lg font-extrabold text-slate-800">
+                                {req.queueNumber}
+                              </span>
+                              <span className="ml-2 text-base font-bold text-slate-800">
+                                {req.name}
+                              </span>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                Age: {req.age}
+                                {formattedBday ? ` • Bday: ${formattedBday}` : ""} • Brgy. {req.barangay}
+                              </p>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-800">
+                              DISPENSED
+                            </span>
+                          </div>
+
+                          <div className="mt-3 pt-3 border-t text-sm text-slate-700 space-y-1">
+                            <p className="font-semibold text-emerald-700">💊 {req.medicine}</p>
+                            {req.philhealthId && (
+                              <p className="text-xs text-slate-600">
+                                <strong>PhilHealth:</strong> {req.philhealthId}
+                              </p>
+                            )}
+                            {req.facility && (
+                              <p className="text-xs text-slate-600">
+                                <strong>Facility:</strong> {req.facility}
+                              </p>
+                            )}
+                            <p className="text-xs font-medium text-slate-600 pt-1">
+                              Date Dispensed: {formatDispensedDate(req.dispensedAt)}
+                              {dispensedTime ? ` • Time: ${dispensedTime}` : ""}
+                            </p>
+                          </div>
+
+                          <div className="mt-3 pt-3 border-t flex justify-end">
+                            <button
+                              onClick={() => deleteRequest(req.id, req.queueNumber, req.name)}
+                              className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold rounded-lg border border-red-200"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

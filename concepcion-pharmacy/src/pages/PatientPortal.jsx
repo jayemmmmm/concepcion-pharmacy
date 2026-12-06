@@ -76,14 +76,29 @@ function playReadyChime() {
 function readRecentTickets() {
   try {
     const raw = JSON.parse(localStorage.getItem(RECENT_TICKETS_KEY) || "[]");
-    return Array.isArray(raw) ? raw : [];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((item) => item?.id && item.status !== "dispensed");
   } catch {
     return [];
   }
 }
 
+function removeRecentTicket(ticketIdToRemove) {
+  if (!ticketIdToRemove) return;
+  try {
+    const current = readRecentTickets().filter((item) => item.id !== ticketIdToRemove);
+    localStorage.setItem(RECENT_TICKETS_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 function saveRecentTicket(entry) {
   if (!entry?.id) return;
+  if (entry.status === "dispensed") {
+    removeRecentTicket(entry.id);
+    return;
+  }
   try {
     const current = readRecentTickets().filter((item) => item.id !== entry.id);
     const updated = [entry, ...current].slice(0, 6);
@@ -93,7 +108,7 @@ function saveRecentTicket(entry) {
   }
 }
 
-function RecentTicketPill({ item, onSelect }) {
+function RecentTicketPill({ item, onSelect, onDispensed }) {
   const [liveStatus, setLiveStatus] = useState(item.status || "waiting");
   const [liveQueueNumber, setLiveQueueNumber] = useState(item.queueNumber);
   const [liveName, setLiveName] = useState(item.name);
@@ -106,19 +121,24 @@ function RecentTicketPill({ item, onSelect }) {
         if (data.status) setLiveStatus(data.status);
         if (data.queueNumber) setLiveQueueNumber(data.queueNumber);
         if (data.name) setLiveName(data.name);
+        if (data.status === "dispensed") {
+          removeRecentTicket(item.id);
+          onDispensed?.(item.id);
+        }
       }
     });
     return () => unsub();
-  }, [item?.id]);
+  }, [item?.id, onDispensed]);
+
+  if (liveStatus === "dispensed") {
+    return null;
+  }
 
   const isReady = liveStatus === "ready";
-  const isDispensed = liveStatus === "dispensed";
 
   const pillClasses = isReady
     ? "bg-amber-400 text-slate-950 border-amber-600 ring-2 ring-amber-300 animate-pulse"
-    : isDispensed
-      ? "bg-slate-100 text-slate-500 border-slate-300 hover:bg-slate-200"
-      : "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100";
+    : "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100";
 
   return (
     <button
@@ -127,7 +147,7 @@ function RecentTicketPill({ item, onSelect }) {
       className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${pillClasses}`}
     >
       {liveQueueNumber} • {liveName}
-      {isReady ? " • READY!" : isDispensed ? " • Claimed" : ""}
+      {isReady ? " • READY!" : ""}
     </button>
   );
 }
@@ -247,6 +267,10 @@ export default function PatientPortal() {
   const handleSelectTicket = (id) => {
     localStorage.setItem("activeTicketId", id);
     setTicketId(id);
+  };
+
+  const handleDispensedRecentTicket = (dispensedId) => {
+    setRecentTickets((prev) => prev.filter((item) => item.id !== dispensedId));
   };
 
   const handleBirthdayChange = (e) => {
@@ -444,6 +468,7 @@ export default function PatientPortal() {
                   key={item.id}
                   item={item}
                   onSelect={handleSelectTicket}
+                  onDispensed={handleDispensedRecentTicket}
                 />
               ))}
             </div>
