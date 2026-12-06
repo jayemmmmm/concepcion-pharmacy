@@ -48,6 +48,7 @@ function normalizeDateQuery(raw) {
 export default function PharmacistDashboard() {
   const [requests, setRequests] = useState([]);
   const [dispensedRequests, setDispensedRequests] = useState([]);
+  const [nameFilter, setNameFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
   const [philhealthDrafts, setPhilhealthDrafts] = useState({});
   const [facilityDrafts, setFacilityDrafts] = useState({});
@@ -107,23 +108,32 @@ export default function PharmacistDashboard() {
   }, []);
 
   const filteredDispensedRequests = useMemo(() => {
-    const q = dateFilter.trim();
-    if (!q) return dispensedRequests;
-    const normalizedQ = normalizeDateQuery(q);
+    const nameQ = nameFilter.trim().toLowerCase();
+    const dateQ = dateFilter.trim();
+    const normalizedDateQ = dateQ ? normalizeDateQuery(dateQ) : "";
 
     return dispensedRequests.filter((req) => {
-      const formatted = formatDispensedDate(req.dispensedAt);
-      const compact = formatted
-        .split("/")
-        .map((part) => String(Number(part)))
-        .join("/");
-      return (
-        formatted === normalizedQ ||
-        formatted.includes(q) ||
-        compact === q.replace(/^0+/, "").replace(/\/0+/g, "/")
-      );
+      if (nameQ) {
+        const patientName = (req.name || "").toLowerCase();
+        if (!patientName.includes(nameQ)) return false;
+      }
+
+      if (dateQ) {
+        const formatted = formatDispensedDate(req.dispensedAt);
+        const compact = formatted
+          .split("/")
+          .map((part) => String(Number(part)))
+          .join("/");
+        const matchesDate =
+          formatted === normalizedDateQ ||
+          formatted.includes(dateQ) ||
+          compact === dateQ.replace(/^0+/, "").replace(/\/0+/g, "/");
+        if (!matchesDate) return false;
+      }
+
+      return true;
     });
-  }, [dispensedRequests, dateFilter]);
+  }, [dispensedRequests, nameFilter, dateFilter]);
 
   const persistField = async (id, field, value) => {
     const timerKey = `${id}-${field}`;
@@ -183,6 +193,8 @@ export default function PharmacistDashboard() {
     if (!confirmed) return;
     await deleteDoc(doc(db, "requests", id));
   };
+
+  const hasDispensedFilter = Boolean(nameFilter.trim() || dateFilter.trim());
 
   return (
     <div className="min-h-screen bg-slate-100 p-6">
@@ -307,9 +319,18 @@ export default function PharmacistDashboard() {
 
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <h2 className="text-xl font-bold text-slate-800">
-              Dispensed Patients ({filteredDispensedRequests.length})
-            </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-xl font-bold text-slate-800">
+                Dispensed Patients ({filteredDispensedRequests.length})
+              </h2>
+              <input
+                type="text"
+                placeholder="Search patient name..."
+                value={nameFilter}
+                onChange={(e) => setNameFilter(e.target.value)}
+                className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -319,10 +340,13 @@ export default function PharmacistDashboard() {
                 onChange={(e) => setDateFilter(e.target.value)}
                 className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
-              {dateFilter && (
+              {hasDispensedFilter && (
                 <button
                   type="button"
-                  onClick={() => setDateFilter("")}
+                  onClick={() => {
+                    setNameFilter("");
+                    setDateFilter("");
+                  }}
                   className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-semibold rounded-xl"
                 >
                   Clear
@@ -341,8 +365,10 @@ export default function PharmacistDashboard() {
 
           {filteredDispensedRequests.length === 0 ? (
             <div className="bg-white p-6 rounded-2xl text-center text-slate-500 border">
-              {dateFilter
-                ? `No dispensed patients found for "${dateFilter}".`
+              {hasDispensedFilter
+                ? `No dispensed patients found${
+                    nameFilter.trim() ? ` matching "${nameFilter.trim()}"` : ""
+                  }${dateFilter.trim() ? ` for "${dateFilter.trim()}"` : ""}.`
                 : "No dispensed patients yet."}
             </div>
           ) : (

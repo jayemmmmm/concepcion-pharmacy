@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { db } from "../firebase";
 import { collection, addDoc, doc, onSnapshot, serverTimestamp } from "firebase/firestore";
 
@@ -14,258 +14,37 @@ const BARANGAYS = [
   "Talimunduc San Miguel", "Telabanca", "Tinang"
 ];
 
-const MEDICINE_CATEGORIES = [
-  {
-    category: "Anti-Asthma / COPD / Cough Suppressant / Mucolytic",
-    items: [
-      "Acetylcysteine 600 mg effervescent tab",
-      "Butamirate citrate 50 mg tab",
-      "Butamirate citrate 7.5 mg/5 mL syrup 120 mL",
-      "Lagundi 600 mg tab",
-      "Lagundi 300 mg/5 mL syrup",
-      "Montelukast 10 mg tab",
-      "Montelukast 5 mg/tablet (100 tablets/box)",
-      "Montelukast 4 mg chewable tablet (100 tablets/box)",
-      "Prednisone 10 mg tab",
-      "Ipratropium bromide + salbutamol 500 mcg + 2.5 mg nebule 2.5 mL",
-      "Lagundi 300 mg/5 mL syrup 60 mL",
-      "Salbutamol (as sulfate) 2 mg/5 mL syrup 60 mL",
-      "Fluticasone + salmeterol 250 mcg + 25 mcg x 120 actuations MDI",
-      "Budesonide 250 mcg/mL 2 mL nebule 30s/box",
-      "Budesonide + formoterol 160 mcg + 4.5 mcg x 60 doses inhaler",
-    ],
-  },
-  {
-    category: "Antihistamine",
-    items: [
-      "Cetirizine (as dihydrochloride) 1 mg/1 mL syrup 60 mL",
-      "Cetirizine (as dihydrochloride) 2.5 mg/mL 10 mL drops",
-      "Cetirizine (as dihydrochloride) 10 mg tab",
-      "Chlorphenamine maleate 4 mg tab",
-      "Diphenhydramine HCl 2.5 mg/mL syrup 60 mL",
-      "Diphenhydramine 25 mg cap",
-      "Diphenhydramine 50 mg cap",
-      "Loratadine 10 mg tab",
-    ],
-  },
-  {
-    category: "Antacid / Gut Support / Other Therapy",
-    items: [
-      "Aluminum magnesium 200 mg/tab",
-      "Aluminum magnesium suspension",
-      "Hyoscine N-butylbromide 10 mg tab",
-      "Omeprazole 20 mg cap (100 capsules/box)",
-      "Omeprazole 40 mg cap",
-      "Pantoprazole 40 mg tab",
-    ],
-  },
-  {
-    category: "Anti-Infectious",
-    items: [
-      "Amoxicillin 500 mg caps",
-      "Amoxicillin 250 mg/5 mL powder for susp 60 mL",
-      "Azithromycin 500 mg tab",
-      "Cefalexin 500 mg cap",
-      "Cefalexin 250 mg/5 mL powder for susp",
-      "Cefixime 200 mg capsule",
-      "Cefixime 100 mg/5 mL granules for suspension 60 mL",
-      "Cefuroxime (as axetil) 500 mg tab",
-      "Cefuroxime 250 mg/5 mL powder for susp 50 mL",
-      "Ciprofloxacin 500 mg tab",
-      "Clarithromycin 250 mg/5 mL susp in 70 mL",
-      "Clindamycin 300 mg cap",
-      "Co-amoxiclav 625 mg tab",
-      "Co-amoxiclav 200 mg + 28.5 mg/5 mL susp",
-      "Co-amoxiclav 400 mg + 57 mg/5 mL granules for suspension 70 mL",
-      "Cloxacillin 500 mg cap",
-      "Doxycycline (as hyclate) 100 mg cap",
-      "Levofloxacin 500 mg tab",
-      "Metronidazole 500 mg tab",
-      "Nitrofurantoin 100 mg cap",
-      "Ofloxacin 400 mg tab",
-      "Oseltamivir 75 mg capsule",
-      "Tobramycin ophthalmic drop 5 mL soln",
-      "Tobramycin + dexamethasone 0.3% + 0.1% ophthalmic drop 5 mL soln",
-    ],
-  },
-  {
-    category: "Anti-Hypertensive",
-    items: [
-      "Amlodipine 5 mg tab",
-      "Amlodipine 10 mg tab",
-      "Atenolol 50 mg tablet",
-      "Captopril 25 mg tab",
-      "Carvedilol 6.25 mg tab",
-      "Carvedilol 25 mg tab",
-      "Clonidine 75 mcg tablet",
-      "Diltiazem 60 mg capsule",
-      "Enalapril 20 mg tablet 90s/box",
-      "Losartan 50 mg tab",
-      "Losartan 100 mg tab",
-      "Losartan + hydrochlorothiazide 50 mg/12.5 mg tablet",
-      "Metoprolol 50 mg tartrate tab",
-      "Tamsulosin HCl 200 mcg cap",
-      "Tamsulosin HCl 400 mcg capsule 30s/box",
-      "Telmisartan 40 mg tab",
-      "Telmisartan 40 mg + hydrochlorothiazide 12.5 mg tab",
-      "Telmisartan 80 mg tab",
-    ],
-  },
-  {
-    category: "Anti-Thrombotics",
-    items: ["Aspirin 80 mg tab", "Clopidogrel 75 mg tab"],
-  },
-  {
-    category: "Anti-Angina",
-    items: [
-      "Isosorbide dinitrate 10 mg tab",
-      "Isosorbide dinitrate 5 mg tablet",
-      "Isosorbide mononitrate 30 mg tab",
-      "Trimetazidine 35 mg tab",
-    ],
-  },
-  {
-    category: "Anti-Vertigo",
-    items: ["Betahistine 16 mg tab", "Cinnarizine 25 mg tab"],
-  },
-  {
-    category: "Analgesic / Antipyretic / Nervous System",
-    items: [
-      "Celecoxib 200 mg cap",
-      "Gabapentin 100 mg tab",
-      "Mefenamic acid 500 mg cap",
-      "Paracetamol 500 mg tab",
-      "Paracetamol 100 mg/mL (alcohol-free) 15 mL drops",
-      "Paracetamol 125 mg/5 mL (alcohol-free) suspension 60 mL",
-      "Paracetamol 250 mg/5 mL susp 60 mL (alcohol-free)",
-      "Ibuprofen 400 mg tablet 100s/box",
-    ],
-  },
-  {
-    category: "Diuretic / Gout",
-    items: [
-      "Hydrochlorothiazide 12.5 mg tab",
-      "Hydrochlorothiazide 25 mg tab",
-      "Furosemide 40 mg tab",
-      "Colchicine 500 mcg tab",
-    ],
-  },
-  {
-    category: "Vitamins",
-    items: [
-      "Ascorbic acid 500 mg tab",
-      "Ascorbic acid syrup 100 mg/5 mL",
-      "Ascorbic acid 100 mg/mL drops 15 mL",
-      "Calcium carbonate 500 mg tab",
-      "Calcium carbonate + cholecalciferol (Vit. D3) 600 mg + 400 IU tab",
-      "Ferrous sulfate w/ folic acid 60 mg elemental iron + 40 mcg tab",
-      "Iron (ferrous salt) equiv. to 60 mg elemental iron tab",
-      "Iron (ferrous salt) equiv. to 30 mg elemental iron/5 mL syrup 60 mL",
-      "Micronutrient powder 1g sachet 30s/box",
-      "Multivitamins caps",
-      "Multivitamins syrup 60 mL",
-      "Multivitamins oral drops 15 mL",
-      "Vitamin B complex tablet 100 mg/50 mg/50 mcg",
-      "Vitamin A 100,000 IU 100s/bottle",
-      "Vitamin A 200,000 IU 100s/bottle",
-      "Zinc sulfate equiv. 20 mg elem. zinc/5 mL syrup 60 mL",
-      "Zinc sulfate equiv. 10 mg elem. zinc/drops 15 mL",
-    ],
-  },
-  {
-    category: "Anti-Dyslipidemia",
-    items: [
-      "Atorvastatin 10 mg/tab (100 tablets/box)",
-      "Atorvastatin 20 mg tab",
-      "Atorvastatin 40 mg tab",
-      "Fenofibrate 200 mg cap",
-      "Fenofibrate 160 mg cap",
-      "Rosuvastatin 20 mg tab",
-      "Rosuvastatin 10 mg tab",
-      "Simvastatin 20 mg tab",
-    ],
-  },
-  {
-    category: "Anti-Diabetics",
-    items: [
-      "Dapagliflozin 10 mg film coated tab",
-      "Gliclazide 80 mg tab",
-      "Gliclazide 60 mg tab",
-      "Gliclazide 30 mg tab",
-      "Insulin 70/30",
-      "Metformin 500 mg tab",
-    ],
-  },
-  {
-    category: "Anti-Viral",
-    items: ["Aciclovir 800 mg tablet 20s/box"],
-  },
-  {
-    category: "Topicals",
-    items: [
-      "Hydrocortisone cream 1% 10 grams",
-      "Ketoconazole cream 15g tube",
-      "Clotrimazole cream",
-      "Mupirocin ointment 2% 20 mg/g 5g",
-      "Betamethasone",
-      "Sulfur ointment",
-    ],
-  },
-  {
-    category: "Mental Health Drugs",
-    items: [
-      "Chlorpromazine 200 mg tablet 100s/box",
-      "Escitalopram 10 mg tablet 30s/box",
-      "Haloperidol 5 mg tablet 100s/box",
-      "Levetiracetam 500 mg tablet 30s/box",
-      "Olanzapine 10 mg tablet 100s/box",
-      "Quetiapine 200 mg tablet 30s/box",
-      "Risperidone 2 mg tablet 30s/box",
-      "Sodium valproate + valproic acid 500 mg controlled release tablet",
-    ],
-  },
-];
+function calculateAgeFromBirthday(birthdayStr) {
+  if (!birthdayStr) return "";
+  const parts = birthdayStr.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return "";
+  const [year, month, day] = parts;
+  const birthDate = new Date(year, month - 1, day);
+  if (Number.isNaN(birthDate.getTime())) return "";
 
-const ALL_MEDICINES = MEDICINE_CATEGORIES.flatMap((group) => group.items);
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDiff = today.getMonth() - birthDate.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 ? String(age) : "";
+}
 
 export default function PatientPortal() {
   const [ticketId, setTicketId] = useState(localStorage.getItem("activeTicketId") || null);
   const [ticketData, setTicketData] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [medicineSearch, setMedicineSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [pickerMedicine, setPickerMedicine] = useState("");
+  const [medicineInput, setMedicineInput] = useState("");
   const [form, setForm] = useState({
     name: "",
+    birthday: "",
     age: "",
     barangay: "San Nicolas Poblacion",
-    medicines: ALL_MEDICINES[0] ? [ALL_MEDICINES[0]] : [],
+    medicines: [],
     receiverName: "",
     relationship: "Self"
   });
-
-  const filteredMedicineGroups = useMemo(() => {
-    const q = medicineSearch.trim().toLowerCase();
-
-    return MEDICINE_CATEGORIES.filter(
-      (group) => selectedCategory === "ALL" || group.category === selectedCategory
-    )
-      .map((group) => ({
-        category: group.category,
-        items: group.items.filter(
-          (med) =>
-            !q ||
-            med.toLowerCase().includes(q) ||
-            group.category.toLowerCase().includes(q)
-        ),
-      }))
-      .filter((group) => group.items.length > 0);
-  }, [medicineSearch, selectedCategory]);
-
-  const totalMedicineMatches = useMemo(
-    () => filteredMedicineGroups.reduce((sum, group) => sum + group.items.length, 0),
-    [filteredMedicineGroups]
-  );
 
   useEffect(() => {
     if (!ticketId) return;
@@ -275,13 +54,28 @@ export default function PatientPortal() {
     return () => unsub();
   }, [ticketId]);
 
+  const handleBirthdayChange = (e) => {
+    const nextBirthday = e.target.value;
+    const computedAge = calculateAgeFromBirthday(nextBirthday);
+    setForm((prev) => ({
+      ...prev,
+      birthday: nextBirthday,
+      age: computedAge !== "" ? computedAge : prev.age
+    }));
+  };
+
   const addMedicine = (medToAdd) => {
     const chosen = (medToAdd || "").trim();
-    if (!chosen) return;
+    if (!chosen) return false;
     setForm((prev) => {
-      if (prev.medicines.includes(chosen)) return prev;
+      const alreadyExists = prev.medicines.some(
+        (m) => m.toLowerCase() === chosen.toLowerCase()
+      );
+      if (alreadyExists) return prev;
       return { ...prev, medicines: [...prev.medicines, chosen] };
     });
+    setMedicineInput("");
+    return true;
   };
 
   const removeMedicine = (medToRemove) => {
@@ -293,13 +87,27 @@ export default function PatientPortal() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (form.medicines.length === 0) {
-      alert("Please select at least one medicine.");
+
+    const pendingTyped = medicineInput.trim();
+    const finalMedicines = [...form.medicines];
+    if (
+      pendingTyped &&
+      !finalMedicines.some((m) => m.toLowerCase() === pendingTyped.toLowerCase())
+    ) {
+      finalMedicines.push(pendingTyped);
+    }
+
+    if (finalMedicines.length === 0) {
+      alert("Please type at least one medicine needed.");
       return;
     }
+
+    const resolvedAge =
+      form.birthday ? Number(calculateAgeFromBirthday(form.birthday)) : Number(form.age);
+
     setLoading(true);
     try {
-      const isSenior = Number(form.age) >= 60;
+      const isSenior = resolvedAge >= 60;
       const prefix = isSenior ? "P" : "R";
       const randomNum = Math.floor(100 + Math.random() * 900);
       const queueNumber = `${prefix}-${randomNum}`;
@@ -310,10 +118,11 @@ export default function PatientPortal() {
 
       const docRef = await addDoc(collection(db, "requests"), {
         name: form.name,
-        age: Number(form.age),
+        birthday: form.birthday || null,
+        age: resolvedAge,
         barangay: form.barangay,
-        medicines: form.medicines,
-        medicine: form.medicines.join(", "),
+        medicines: finalMedicines,
+        medicine: finalMedicines.join(", "),
         receiverName: resolvedReceiver,
         relationship: form.relationship,
         isSenior,
@@ -324,6 +133,7 @@ export default function PatientPortal() {
 
       localStorage.setItem("activeTicketId", docRef.id);
       setTicketId(docRef.id);
+      setMedicineInput("");
     } catch (err) {
       alert("Error submitting request: " + err.message);
     } finally {
@@ -332,11 +142,12 @@ export default function PatientPortal() {
   };
 
   if (ticketId && ticketData) {
-    const ticketMedicines = Array.isArray(ticketData.medicines) && ticketData.medicines.length > 0
-      ? ticketData.medicines
-      : ticketData.medicine
-        ? [ticketData.medicine]
-        : [];
+    const ticketMedicines =
+      Array.isArray(ticketData.medicines) && ticketData.medicines.length > 0
+        ? ticketData.medicines
+        : ticketData.medicine
+          ? [ticketData.medicine]
+          : [];
 
     return (
       <div className="min-h-screen bg-slate-100 p-4 flex items-center justify-center">
@@ -367,6 +178,9 @@ export default function PatientPortal() {
 
           <div className="text-left text-sm text-slate-600 space-y-1 border-t pt-4">
             <p><strong>Patient:</strong> {ticketData.name} ({ticketData.age} yrs)</p>
+            {ticketData.birthday && (
+              <p><strong>Birthday:</strong> {ticketData.birthday}</p>
+            )}
             <p><strong>Barangay:</strong> {ticketData.barangay}</p>
             <div>
               <strong>Medicines ({ticketMedicines.length}):</strong>
@@ -382,7 +196,10 @@ export default function PatientPortal() {
 
           {ticketData.status === "dispensed" && (
             <button
-              onClick={() => { localStorage.removeItem("activeTicketId"); setTicketId(null); }}
+              onClick={() => {
+                localStorage.removeItem("activeTicketId");
+                setTicketId(null);
+              }}
               className="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl"
             >
               Request Another Medicine
@@ -392,6 +209,8 @@ export default function PatientPortal() {
       </div>
     );
   }
+
+  const hasAnyMedicine = form.medicines.length > 0 || medicineInput.trim().length > 0;
 
   return (
     <div className="min-h-screen bg-slate-100 p-4 flex justify-center">
@@ -415,101 +234,76 @@ export default function PatientPortal() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
+            <label className="block text-sm font-semibold text-slate-700">Birthday</label>
+            <input
+              required
+              type="date"
+              max={new Date().toISOString().split("T")[0]}
+              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
+              value={form.birthday}
+              onChange={handleBirthdayChange}
+            />
+          </div>
+          <div>
             <label className="block text-sm font-semibold text-slate-700">Age</label>
             <input
               required
               type="number"
               min="0"
               max="120"
-              placeholder="e.g. 65"
+              placeholder="Auto-filled or type age"
               className="mt-1 w-full p-3 border rounded-xl text-base"
               value={form.age}
               onChange={(e) => setForm({ ...form, age: e.target.value })}
             />
           </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Barangay</label>
-            <select
-              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-              value={form.barangay}
-              onChange={(e) => setForm({ ...form, barangay: e.target.value })}
-            >
-              {BARANGAYS.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-slate-700">Barangay</label>
+          <select
+            className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
+            value={form.barangay}
+            onChange={(e) => setForm({ ...form, barangay: e.target.value })}
+          >
+            {BARANGAYS.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
+          </select>
         </div>
 
         <div className="space-y-2 min-w-0">
           <label className="block text-sm font-semibold text-slate-700">
-            Medicines Needed ({form.medicines.length} selected)
+            Medicines Needed ({form.medicines.length} added)
           </label>
 
-          <input
-            type="text"
-            value={medicineSearch}
-            onChange={(e) => setMedicineSearch(e.target.value)}
-            placeholder="Search medicine name or dosage..."
-            className="w-full px-3 py-2 border rounded-xl text-sm"
-          />
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={medicineInput}
+              onChange={(e) => setMedicineInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addMedicine(medicineInput);
+                }
+              }}
+              placeholder="Type medicine name & dosage (e.g. Losartan 50 mg)"
+              className="flex-1 min-w-0 p-3 border rounded-xl text-base"
+            />
+            <button
+              type="button"
+              onClick={() => addMedicine(medicineInput)}
+              className="px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shrink-0"
+            >
+              Add
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">
+            Type a medicine and tap <strong>Add</strong> or press Enter to list multiple medicines.
+          </p>
 
-          <select
-            aria-label="Filter by medicine category"
-            className="w-full min-w-0 truncate px-3 py-2 border rounded-xl text-sm bg-white"
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-          >
-            <option value="ALL">All Categories ({MEDICINE_CATEGORIES.length})</option>
-            {MEDICINE_CATEGORIES.map((group) => (
-              <option key={group.category} value={group.category}>
-                {group.category}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="w-full min-w-0 truncate p-3 border rounded-xl text-sm bg-white"
-            value={pickerMedicine}
-            onChange={(e) => {
-              const chosen = e.target.value;
-              setPickerMedicine("");
-              if (chosen) {
-                addMedicine(chosen);
-              }
-            }}
-          >
-            <option value="">
-              {totalMedicineMatches === 0
-                ? "No matching medicine found"
-                : `Tap to add a medicine (${totalMedicineMatches} available)`}
-            </option>
-            {filteredMedicineGroups.map((group) => (
-              <optgroup key={group.category} label={group.category}>
-                {group.items.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-
-          {(medicineSearch || selectedCategory !== "ALL") && (
-            <div className="flex justify-between items-center text-xs text-slate-500">
-              <span>{totalMedicineMatches} matching medicine(s)</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setMedicineSearch("");
-                  setSelectedCategory("ALL");
-                }}
-                className="text-emerald-700 font-semibold hover:underline"
-              >
-                Reset filter
-              </button>
-            </div>
-          )}
-
-          {form.medicines.length > 0 ? (
+          {form.medicines.length > 0 && (
             <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
               {form.medicines.map((med) => (
                 <div
@@ -527,8 +321,6 @@ export default function PatientPortal() {
                 </div>
               ))}
             </div>
-          ) : (
-            <p className="text-xs text-red-600">Select at least one medicine to submit.</p>
           )}
         </div>
 
@@ -569,7 +361,7 @@ export default function PatientPortal() {
         </div>
 
         <button
-          disabled={loading || form.medicines.length === 0}
+          disabled={loading || !hasAnyMedicine}
           type="submit"
           className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg rounded-xl shadow disabled:opacity-50"
         >
