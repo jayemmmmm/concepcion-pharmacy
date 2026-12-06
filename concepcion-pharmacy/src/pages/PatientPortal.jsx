@@ -17,6 +17,7 @@ const BARANGAYS = [
 const CONTINUOUS_VIBRATE_PATTERN = [900, 150, 900];
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const VIBRATE_CYCLE_MS = 2100;
+const RECENT_TICKETS_KEY = "concepcionRecentTickets";
 
 function calculateAgeFromBirthday(birthdayStr) {
   if (!birthdayStr) return "";
@@ -49,9 +50,53 @@ function formatBirthdayDisplay(birthday) {
   return String(birthday);
 }
 
+function playReadyChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [880, 1174.66, 880];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const start = ctx.currentTime + idx * 0.22;
+      osc.start(start);
+      osc.stop(start + 0.18);
+    });
+  } catch {
+    // AudioContext blocked if user has not interacted yet
+  }
+}
+
+function readRecentTickets() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_TICKETS_KEY) || "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentTicket(entry) {
+  if (!entry?.id) return;
+  try {
+    const current = readRecentTickets().filter((item) => item.id !== entry.id);
+    const updated = [entry, ...current].slice(0, 6);
+    localStorage.setItem(RECENT_TICKETS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export default function PatientPortal() {
   const [ticketId, setTicketId] = useState(localStorage.getItem("activeTicketId") || null);
   const [ticketData, setTicketData] = useState(null);
+  const [recentTickets, setRecentTickets] = useState(() => readRecentTickets());
   const [loading, setLoading] = useState(false);
   const [medicineInput, setMedicineInput] = useState("");
   const prevStatusRef = useRef(null);
@@ -70,7 +115,17 @@ export default function PatientPortal() {
   useEffect(() => {
     if (!ticketId) return;
     const unsub = onSnapshot(doc(db, "requests", ticketId), (snap) => {
-      if (snap.exists()) setTicketData(snap.data());
+      if (snap.exists()) {
+        const data = snap.data();
+        setTicketData(data);
+        saveRecentTicket({
+          id: snap.id,
+          queueNumber: data.queueNumber,
+          name: data.name,
+          status: data.status,
+        });
+        setRecentTickets(readRecentTickets());
+      }
     });
     return () => unsub();
   }, [ticketId]);
@@ -107,6 +162,7 @@ export default function PatientPortal() {
       stopVibration();
       vibrateEndTimeRef.current = Date.now() + FIVE_MINUTES_MS;
       pulseIfActive();
+      playReadyChime();
 
       vibrateLoopRef.current = setInterval(() => {
         pulseIfActive();
@@ -118,6 +174,41 @@ export default function PatientPortal() {
     prevStatusRef.current = currentStatus;
     return stopVibration;
   }, [ticketData?.status, ticketData?.calledAt]);
+
+  const handleOpenAnotherForm = () => {
+    if (ticketId && ticketData) {
+      saveRecentTicket({
+        id: ticketId,
+        queueNumber: ticketData.queueNumber,
+        name: ticketData.name,
+        status: ticketData.status,
+      });
+      setRecentTickets(readRecentTickets());
+    }
+
+    if (ticketData?.status === "ready") {
+      const ok = window.confirm(
+        `Queue ${ticketData.queueNumber} is READY to claim now. Open another request form anyway?`
+      );
+      if (!ok) return;
+    }
+
+    localStorage.removeItem("activeTicketId");
+    setTicketId(null);
+    setTicketData(null);
+    setForm((prev) => ({
+      ...prev,
+      medicines: [],
+      receiverName: "",
+      relationship: "Self"
+    }));
+    setMedicineInput("");
+  };
+
+  const handleSelectTicket = (id) => {
+    localStorage.setItem("activeTicketId", id);
+    setTicketId(id);
+  };
 
   const handleBirthdayChange = (e) => {
     const nextBirthday = e.target.value;
@@ -196,6 +287,13 @@ export default function PatientPortal() {
         createdAt: serverTimestamp()
       });
 
+      saveRecentTicket({
+        id: docRef.id,
+        queueNumber,
+        name: form.name,
+        status: "waiting",
+      });
+      setRecentTickets(readRecentTickets());
       localStorage.setItem("activeTicketId", docRef.id);
       setTicketId(docRef.id);
       setMedicineInput("");
@@ -214,10 +312,15 @@ export default function PatientPortal() {
           ? [ticketData.medicine]
           : [];
     const formattedBirthday = formatBirthdayDisplay(ticketData.birthday);
+    const isReady = ticketData.status === "ready";
 
     return (
-      <div className="min-h-screen bg-slate-100 p-4 flex items-center justify-center">
-        <div className="bg-white w-full max-w-md rounded-2xl shadow-lg p-6 text-center space-y-4">
+      <div className={`min-h-screen p-4 flex items-center justify-center ${isReady ? "bg-amber-100" : "bg-slate-100"}`}>
+        <div
+          className={`bg-white w-full max-w-md rounded-2xl shadow-lg p-6 text-center space-y-4 ${
+            isReady ? "ring-4 ring-emerald-500 animate-pulse" : ""
+          }`}
+        >
           <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
             Concepcion LGU Pharmacy
           </p>
@@ -233,9 +336,15 @@ export default function PatientPortal() {
             )}
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-50 border">
-            <p className="text-xs text-slate-500">CURRENT STATUS</p>
-            <p className="text-xl font-bold uppercase mt-1 text-blue-700">
+          <div
+            className={`p-4 rounded-xl border ${
+              isReady ? "bg-emerald-600 text-white border-emerald-700" : "bg-slate-50 border-slate-200"
+            }`}
+          >
+            <p className={`text-xs ${isReady ? "text-emerald-100" : "text-slate-500"}`}>
+              CURRENT STATUS
+            </p>
+            <p className={`text-xl font-bold uppercase mt-1 ${isReady ? "text-white" : "text-blue-700"}`}>
               {ticketData.status === "waiting" && "⏳ Waiting in Queue"}
               {ticketData.status === "ready" && "✅ Ready! Proceed to Window"}
               {ticketData.status === "dispensed" && "🎉 Medicine Claimed"}
@@ -260,17 +369,21 @@ export default function PatientPortal() {
             <p><strong>Relationship:</strong> {ticketData.relationship}</p>
           </div>
 
-          {ticketData.status === "dispensed" && (
+          <div className="pt-2 space-y-2">
             <button
-              onClick={() => {
-                localStorage.removeItem("activeTicketId");
-                setTicketId(null);
-              }}
-              className="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl"
+              type="button"
+              onClick={handleOpenAnotherForm}
+              className={`w-full py-3 font-bold rounded-xl ${
+                ticketData.status === "dispensed"
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-sm font-semibold"
+              }`}
             >
-              Request Another Medicine
+              {ticketData.status === "dispensed"
+                ? "Request Another Medicine"
+                : "Fill Out Another Form"}
             </button>
-          )}
+          </div>
         </div>
       </div>
     );
@@ -280,160 +393,182 @@ export default function PatientPortal() {
 
   return (
     <div className="min-h-screen bg-slate-100 p-4 flex justify-center">
-      <form onSubmit={handleSubmit} className="bg-white w-full max-w-md rounded-2xl shadow-md p-6 space-y-4">
-        <div className="border-b pb-3">
-          <h1 className="text-xl font-bold text-slate-800">Concepcion Medicine Request</h1>
-          <p className="text-xs text-slate-500">Fill out clearly to get your queue number</p>
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-slate-700">Patient Full Name</label>
-          <input
-            required
-            type="text"
-            placeholder="e.g. Juan Dela Cruz"
-            className="mt-1 w-full p-3 border rounded-xl text-base"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Birthday</label>
-            <input
-              required
-              type="date"
-              max={new Date().toISOString().split("T")[0]}
-              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-              value={form.birthday}
-              onChange={handleBirthdayChange}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Age</label>
-            <input
-              required
-              type="number"
-              min="0"
-              max="120"
-              placeholder="Auto-filled or type age"
-              className="mt-1 w-full p-3 border rounded-xl text-base"
-              value={form.age}
-              onChange={(e) => setForm({ ...form, age: e.target.value })}
-            />
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-slate-700">Barangay</label>
-          <select
-            className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-            value={form.barangay}
-            onChange={(e) => setForm({ ...form, barangay: e.target.value })}
-          >
-            {BARANGAYS.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-2 min-w-0">
-          <label className="block text-sm font-semibold text-slate-700">
-            Medicines Needed ({form.medicines.length} added)
-          </label>
-
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={medicineInput}
-              onChange={(e) => setMedicineInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addMedicine(medicineInput);
-                }
-              }}
-              placeholder="Type medicine name & dosage (e.g. Losartan 50 mg)"
-              className="flex-1 min-w-0 p-3 border rounded-xl text-base"
-            />
-            <button
-              type="button"
-              onClick={() => addMedicine(medicineInput)}
-              className="px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shrink-0"
-            >
-              Add
-            </button>
-          </div>
-          <p className="text-xs text-slate-500">
-            Type a medicine and tap <strong>Add</strong> or press Enter to list multiple medicines.
-          </p>
-
-          {form.medicines.length > 0 && (
-            <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-              {form.medicines.map((med) => (
-                <div
-                  key={med}
-                  className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-sm"
+      <div className="w-full max-w-md space-y-4">
+        {recentTickets.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Your Recent Queue Numbers
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {recentTickets.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTicket(item.id)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100"
                 >
-                  <span className="font-medium text-slate-800">{med}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeMedicine(med)}
-                    className="text-xs font-semibold text-red-600 hover:text-red-800"
-                  >
-                    Remove
-                  </button>
-                </div>
+                  {item.queueNumber} • {item.name}
+                </button>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        <div>
-          <label className="block text-sm font-semibold text-slate-700">Receiver</label>
-          <input
-            required={form.relationship !== "Self"}
-            disabled={form.relationship === "Self"}
-            type="text"
-            placeholder={
-              form.relationship === "Self"
-                ? form.name || "Same as patient (Self)"
-                : "Full name of person claiming medicine"
-            }
-            className="mt-1 w-full p-3 border rounded-xl text-base disabled:bg-slate-100 disabled:text-slate-500"
-            value={form.relationship === "Self" ? form.name : form.receiverName}
-            onChange={(e) => setForm({ ...form, receiverName: e.target.value })}
-          />
-        </div>
+        <form onSubmit={handleSubmit} className="bg-white w-full rounded-2xl shadow-md p-6 space-y-4">
+          <div className="border-b pb-3">
+            <h1 className="text-xl font-bold text-slate-800">Concepcion Medicine Request</h1>
+            <p className="text-xs text-slate-500">Fill out clearly to get your queue number</p>
+          </div>
 
-        <div>
-          <label className="block text-sm font-semibold text-slate-700">Relationship to Patient</label>
-          <select
-            className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-            value={form.relationship}
-            onChange={(e) =>
-              setForm((prev) => ({
-                ...prev,
-                relationship: e.target.value,
-                receiverName: e.target.value === "Self" ? prev.name : prev.receiverName,
-              }))
-            }
+          <div>
+            <label className="block text-sm font-semibold text-slate-700">Patient Full Name</label>
+            <input
+              required
+              type="text"
+              placeholder="e.g. Juan Dela Cruz"
+              className="mt-1 w-full p-3 border rounded-xl text-base"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-semibold text-slate-700">Birthday</label>
+              <input
+                required
+                type="date"
+                max={new Date().toISOString().split("T")[0]}
+                className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
+                value={form.birthday}
+                onChange={handleBirthdayChange}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-slate-700">Age</label>
+              <input
+                required
+                type="number"
+                min="0"
+                max="120"
+                placeholder="Auto-filled or type age"
+                className="mt-1 w-full p-3 border rounded-xl text-base"
+                value={form.age}
+                onChange={(e) => setForm({ ...form, age: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-700">Barangay</label>
+            <select
+              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
+              value={form.barangay}
+              onChange={(e) => setForm({ ...form, barangay: e.target.value })}
+            >
+              {BARANGAYS.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-2 min-w-0">
+            <label className="block text-sm font-semibold text-slate-700">
+              Medicines Needed ({form.medicines.length} added)
+            </label>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={medicineInput}
+                onChange={(e) => setMedicineInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addMedicine(medicineInput);
+                  }
+                }}
+                placeholder="Type medicine name & dosage (e.g. Losartan 50 mg)"
+                className="flex-1 min-w-0 p-3 border rounded-xl text-base"
+              />
+              <button
+                type="button"
+                onClick={() => addMedicine(medicineInput)}
+                className="px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shrink-0"
+              >
+                Add
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Type a medicine and tap <strong>Add</strong> or press Enter to list multiple medicines.
+            </p>
+
+            {form.medicines.length > 0 && (
+              <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                {form.medicines.map((med) => (
+                  <div
+                    key={med}
+                    className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-sm"
+                  >
+                    <span className="font-medium text-slate-800">{med}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeMedicine(med)}
+                      className="text-xs font-semibold text-red-600 hover:text-red-800"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-700">Receiver</label>
+            <input
+              required={form.relationship !== "Self"}
+              disabled={form.relationship === "Self"}
+              type="text"
+              placeholder={
+                form.relationship === "Self"
+                  ? form.name || "Same as patient (Self)"
+                  : "Full name of person claiming medicine"
+              }
+              className="mt-1 w-full p-3 border rounded-xl text-base disabled:bg-slate-100 disabled:text-slate-500"
+              value={form.relationship === "Self" ? form.name : form.receiverName}
+              onChange={(e) => setForm({ ...form, receiverName: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-700">Relationship to Patient</label>
+            <select
+              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
+              value={form.relationship}
+              onChange={(e) =>
+                setForm((prev) => ({
+                  ...prev,
+                  relationship: e.target.value,
+                  receiverName: e.target.value === "Self" ? prev.name : prev.receiverName,
+                }))
+              }
+            >
+              {["Self", "Parent", "Spouse", "Child", "Sibling", "Representative"].map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            disabled={loading || !hasAnyMedicine}
+            type="submit"
+            className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg rounded-xl shadow disabled:opacity-50"
           >
-            {["Self", "Parent", "Spouse", "Child", "Sibling", "Representative"].map((r) => (
-              <option key={r} value={r}>{r}</option>
-            ))}
-          </select>
-        </div>
-
-        <button
-          disabled={loading || !hasAnyMedicine}
-          type="submit"
-          className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg rounded-xl shadow disabled:opacity-50"
-        >
-          {loading ? "Submitting..." : "Get Queue Number"}
-        </button>
-      </form>
+            {loading ? "Submitting..." : "Get Queue Number"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
