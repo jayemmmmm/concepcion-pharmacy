@@ -20,6 +20,9 @@ const LONG_VIBRATE_PATTERN = [
   1200, 250, 1200
 ];
 
+const FIVE_MINUTES_MS = 5 * 60 * 1000;
+const VIBRATE_CYCLE_MS = 7500;
+
 function calculateAgeFromBirthday(birthdayStr) {
   if (!birthdayStr) return "";
   const parts = birthdayStr.split("-").map(Number);
@@ -58,6 +61,7 @@ export default function PatientPortal() {
   const [medicineInput, setMedicineInput] = useState("");
   const prevStatusRef = useRef(null);
   const vibrateLoopRef = useRef(null);
+  const vibrateEndTimeRef = useRef(0);
   const [form, setForm] = useState({
     name: "",
     birthday: "",
@@ -82,29 +86,35 @@ export default function PatientPortal() {
         clearInterval(vibrateLoopRef.current);
         vibrateLoopRef.current = null;
       }
+      vibrateEndTimeRef.current = 0;
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
         navigator.vibrate(0);
       }
+    };
+
+    const pulseIfActive = () => {
+      if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") {
+        return;
+      }
+      if (document.visibilityState === "hidden") return;
+      if (Date.now() >= vibrateEndTimeRef.current) {
+        stopVibration();
+        return;
+      }
+      navigator.vibrate(LONG_VIBRATE_PATTERN);
     };
 
     const currentStatus = ticketData?.status;
     if (!currentStatus) return stopVibration;
 
     if (currentStatus === "ready" && prevStatusRef.current !== "ready") {
-      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-        stopVibration();
-        navigator.vibrate(LONG_VIBRATE_PATTERN);
-        // Repeat the long pattern every 7.5s for up to ~30s while status stays "ready"
-        let repeats = 0;
-        vibrateLoopRef.current = setInterval(() => {
-          repeats += 1;
-          if (repeats >= 3) {
-            stopVibration();
-            return;
-          }
-          navigator.vibrate(LONG_VIBRATE_PATTERN);
-        }, 7500);
-      }
+      stopVibration();
+      vibrateEndTimeRef.current = Date.now() + FIVE_MINUTES_MS;
+      pulseIfActive();
+
+      vibrateLoopRef.current = setInterval(() => {
+        pulseIfActive();
+      }, VIBRATE_CYCLE_MS);
     } else if (currentStatus !== "ready") {
       stopVibration();
     }
