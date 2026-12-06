@@ -13,23 +13,37 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 
+function resolveDateValue(timestampValue) {
+  if (!timestampValue) return null;
+  if (typeof timestampValue.toDate === "function") {
+    const d = timestampValue.toDate();
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(timestampValue);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 function formatDispensedDate(dispensedAt) {
   const options = {
     month: "2-digit",
     day: "2-digit",
     year: "2-digit",
   };
-  if (!dispensedAt) {
-    return new Date().toLocaleDateString("en-US", options);
-  }
-  const date =
-    typeof dispensedAt.toDate === "function"
-      ? dispensedAt.toDate()
-      : new Date(dispensedAt);
-  if (Number.isNaN(date.getTime())) {
+  const date = resolveDateValue(dispensedAt);
+  if (!date) {
     return new Date().toLocaleDateString("en-US", options);
   }
   return date.toLocaleDateString("en-US", options);
+}
+
+function formatDispensedTime(dispensedAt) {
+  const date = resolveDateValue(dispensedAt);
+  if (!date) return "";
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 }
 
 function formatBirthday(birthday) {
@@ -419,6 +433,7 @@ export default function PharmacistDashboard() {
             <div className="grid md:grid-cols-2 gap-4">
               {filteredDispensedRequests.map((req) => {
                 const formattedBday = formatBirthday(req.birthday);
+                const dispensedTime = formatDispensedTime(req.dispensedAt);
 
                 return (
                   <div
@@ -457,6 +472,7 @@ export default function PharmacistDashboard() {
                       )}
                       <p className="text-xs font-medium text-slate-600 pt-1">
                         Date Dispensed: {formatDispensedDate(req.dispensedAt)}
+                        {dispensedTime ? ` • Time: ${dispensedTime}` : ""}
                       </p>
                     </div>
 
