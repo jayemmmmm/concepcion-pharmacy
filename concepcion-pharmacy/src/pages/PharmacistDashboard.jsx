@@ -411,15 +411,14 @@ export default function PharmacistDashboard({ userEmail, onSignOut }) {
             <h1 className="text-xl font-bold sm:text-2xl">Concepcion Pharmacy</h1>
             <p className="text-sm text-emerald-100">Pharmacist Dashboard</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm font-medium text-emerald-100">{todayLabel}</span>
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             {authEmail && (
-              <>
-                <span className="h-4 w-px bg-emerald-600" aria-hidden="true" />
-                <span className="text-sm text-emerald-50" title={authEmail}>
-                  {authEmail}
-                </span>
-              </>
+              <span
+                className="max-w-[200px] truncate text-sm text-emerald-50 sm:max-w-xs"
+                title={authEmail}
+              >
+                {authEmail}
+              </span>
             )}
             <button
               type="button"
@@ -429,6 +428,11 @@ export default function PharmacistDashboard({ userEmail, onSignOut }) {
             >
               {signingOut ? "Signing out..." : "Sign out"}
             </button>
+            <span
+              className="hidden h-4 w-px bg-emerald-600 sm:inline-block"
+              aria-hidden="true"
+            />
+            <span className="text-sm font-medium text-emerald-100">{todayLabel}</span>
           </div>
         </div>
       </header>
