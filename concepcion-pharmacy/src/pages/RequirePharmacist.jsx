@@ -17,24 +17,6 @@ const ADMIN_EMAILS = ["jayemdizon93@gmail.com"];
 const fieldClass =
   "mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30";
 
-// Put <AccountBadge /> in your dashboard header, next to the date.
-export function AccountBadge() {
-  return (
-    <div className="flex items-center gap-3 text-sm text-emerald-100">
-      <span className="max-w-[10rem] truncate sm:max-w-[16rem]">
-        {auth.currentUser?.email}
-      </span>
-      <button
-        type="button"
-        onClick={() => signOut(auth)}
-        className="shrink-0 rounded-lg border border-emerald-300 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
-      >
-        Sign out
-      </button>
-    </div>
-  );
-}
-
 export default function RequirePharmacist({ children }) {
   const [status, setStatus] = useState("checking");
   const [email, setEmail] = useState("");
@@ -108,7 +90,19 @@ export default function RequirePharmacist({ children }) {
 
   if (status === "allowed") {
     return (
-      <>{children}</>
+      <>
+        <div className="flex items-center justify-end gap-3 bg-emerald-900 px-4 py-2 text-sm text-emerald-100">
+          <span className="truncate">{auth.currentUser?.email}</span>
+          <button
+            type="button"
+            onClick={() => signOut(auth)}
+            className="shrink-0 rounded-lg border border-emerald-300 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
+          >
+            Sign out
+          </button>
+        </div>
+        {children}
+      </>
     );
   }
 
