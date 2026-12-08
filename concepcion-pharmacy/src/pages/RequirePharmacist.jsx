@@ -89,21 +89,7 @@ export default function RequirePharmacist({ children }) {
   }
 
   if (status === "allowed") {
-    return (
-      <>
-        <div className="flex items-center justify-end gap-3 bg-emerald-900 px-4 py-2 text-sm text-emerald-100">
-          <span className="truncate">{auth.currentUser?.email}</span>
-          <button
-            type="button"
-            onClick={() => signOut(auth)}
-            className="shrink-0 rounded-lg border border-emerald-300 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
-          >
-            Sign out
-          </button>
-        </div>
-        {children}
-      </>
-    );
+    return children;
   }
 
   return (
