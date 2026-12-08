@@ -2,6 +2,14 @@ import { useState, useEffect, useRef } from "react";
 import { db } from "../firebase";
 import { collection, addDoc, doc, onSnapshot, serverTimestamp } from "firebase/firestore";
 
+/*
+  DESIGN NOTES
+  - Type: Atkinson Hyperlegible (made for low-vision readers; many patients are seniors). One family, weights do the work.
+  - Color: pine #0F3D33 (brand/ink), mint-grey #E9EFEC (page), white (paper), signal amber #FFB703 (only for "ready").
+  - Memorable element: the queue ticket, with torn-stub notches. It turns amber when your medicine is ready.
+  - Form: three plain sections, 52px+ fields, sentence-case labels, visible focus rings.
+*/
+
 const BARANGAYS = [
   "Alfonso", "Balutu", "Cafe", "Caluluan", "Castillo", "Corazon de Jesus",
   "Culatingan", "Dungan", "Dutung-A-Matas", "Green Village", "Lilibangan",
@@ -108,6 +116,26 @@ function saveRecentTicket(entry) {
   }
 }
 
+/* ---------- shared style tokens ---------- */
+
+const FONT_CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap');
+.pp-root { font-family: 'Atkinson Hyperlegible', system-ui, sans-serif; }
+`;
+
+const field =
+  "mt-1.5 w-full min-h-[52px] px-4 rounded-xl border-2 border-[#C9D6D0] bg-white text-[17px] text-[#0F3D33] placeholder:text-[#7C918A] focus:outline-none focus-visible:border-[#0F3D33] focus-visible:ring-4 focus-visible:ring-[#0F3D33]/15 disabled:bg-[#EEF2F0] disabled:text-[#7C918A]";
+const label = "block text-[15px] font-bold text-[#0F3D33]";
+
+function Section({ title, children }) {
+  return (
+    <fieldset className="space-y-4">
+      <legend className="text-lg font-bold text-[#0F3D33] mb-1">{title}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
 function RecentTicketPill({ item, onSelect, onDispensed }) {
   const [liveStatus, setLiveStatus] = useState(item.status || "waiting");
   const [liveQueueNumber, setLiveQueueNumber] = useState(item.queueNumber);
@@ -130,24 +158,24 @@ function RecentTicketPill({ item, onSelect, onDispensed }) {
     return () => unsub();
   }, [item?.id, onDispensed]);
 
-  if (liveStatus === "dispensed") {
-    return null;
-  }
+  if (liveStatus === "dispensed") return null;
 
   const isReady = liveStatus === "ready";
-
-  const pillClasses = isReady
-    ? "bg-amber-400 text-slate-950 border-amber-600 ring-2 ring-amber-300 animate-pulse"
-    : "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100";
 
   return (
     <button
       type="button"
       onClick={() => onSelect(item.id)}
-      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${pillClasses}`}
+      className={`min-h-[44px] pl-3 pr-4 rounded-full text-sm font-bold border-2 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0F3D33]/25 ${
+        isReady
+          ? "bg-[#FFB703] border-[#B37F00] text-[#3A2900] motion-safe:animate-pulse"
+          : "bg-white border-[#C9D6D0] text-[#0F3D33] hover:border-[#0F3D33]"
+      }`}
     >
-      {liveQueueNumber} • {liveName}
-      {isReady ? " • READY!" : ""}
+      <span className={`h-2.5 w-2.5 rounded-full ${isReady ? "bg-[#3A2900]" : "bg-[#7C918A]"}`} />
+      <span className="tabular-nums">{liveQueueNumber}</span>
+      <span className="font-normal truncate max-w-[9rem]">{liveName}</span>
+      {isReady && <span>Ready</span>}
     </button>
   );
 }
@@ -367,6 +395,8 @@ export default function PatientPortal() {
     }
   };
 
+  /* ---------------- TICKET VIEW ---------------- */
+
   if (ticketId && ticketData) {
     const ticketMedicines =
       Array.isArray(ticketData.medicines) && ticketData.medicines.length > 0
@@ -376,93 +406,128 @@ export default function PatientPortal() {
           : [];
     const formattedBirthday = formatBirthdayDisplay(ticketData.birthday);
     const isReady = ticketData.status === "ready";
+    const isDone = ticketData.status === "dispensed";
+    const pageBg = isReady ? "bg-[#FFE9A8]" : "bg-[#E9EFEC]";
+    const notchBg = isReady ? "bg-[#FFE9A8]" : "bg-[#E9EFEC]";
 
     return (
-      <div className={`min-h-screen p-4 flex items-center justify-center ${isReady ? "bg-amber-100" : "bg-slate-100"}`}>
-        <div
-          className={`bg-white w-full max-w-md rounded-2xl shadow-lg p-6 text-center space-y-4 ${
-            isReady ? "ring-4 ring-emerald-500 animate-pulse" : ""
-          }`}
-        >
-          <p className="text-sm font-semibold uppercase tracking-wider text-emerald-700">
+      <div className={`pp-root min-h-screen px-4 py-8 flex justify-center items-start ${pageBg}`}>
+        <style>{FONT_CSS}</style>
+        <div className="w-full max-w-md">
+          <p className="text-center text-[15px] font-bold text-[#0F3D33] mb-4">
             Concepcion LGU Pharmacy
           </p>
-          <div className="bg-emerald-50 border-2 border-emerald-500 rounded-xl py-6">
-            <p className="text-xs text-slate-500">YOUR QUEUE NUMBER</p>
-            <h1 className="text-5xl font-extrabold text-emerald-700 mt-1">
-              {ticketData.queueNumber}
-            </h1>
-            {ticketData.isSenior && (
-              <span className="inline-block mt-2 px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
-                PRIORITY LANE (SENIOR)
-              </span>
-            )}
-          </div>
 
-          <div
-            className={`p-4 rounded-xl border ${
-              isReady ? "bg-emerald-600 text-white border-emerald-700" : "bg-slate-50 border-slate-200"
-            }`}
-          >
-            <p className={`text-xs ${isReady ? "text-emerald-100" : "text-slate-500"}`}>
-              CURRENT STATUS
-            </p>
-            <p className={`text-xl font-bold uppercase mt-1 ${isReady ? "text-white" : "text-blue-700"}`}>
-              {ticketData.status === "waiting" && "⏳ Waiting in Queue"}
-              {ticketData.status === "ready" && "✅ Ready! Proceed to Window"}
-              {ticketData.status === "dispensed" && "🎉 Medicine Claimed"}
-            </p>
-          </div>
-
-          <div className="text-left text-sm text-slate-600 space-y-1 border-t pt-4">
-            <p><strong>Patient:</strong> {ticketData.name} ({ticketData.age} yrs)</p>
-            {formattedBirthday && (
-              <p><strong>Birthday:</strong> {formattedBirthday}</p>
-            )}
-            <p><strong>Barangay:</strong> {ticketData.barangay}</p>
-            <div>
-              <strong>Medicines ({ticketMedicines.length}):</strong>
-              <ul className="list-disc list-inside mt-1 space-y-0.5 text-slate-700">
-                {ticketMedicines.map((med) => (
-                  <li key={med}>{med}</li>
-                ))}
-              </ul>
+          <div className="rounded-3xl bg-white shadow-[0_10px_30px_-12px_rgba(15,61,51,0.35)] overflow-hidden">
+            {/* Stub: the number */}
+            <div className={`px-6 pt-8 pb-7 text-center ${isReady ? "bg-[#FFB703]" : "bg-[#0F3D33]"}`}>
+              <p className={`text-[15px] ${isReady ? "text-[#3A2900]" : "text-[#B9D3C9]"}`}>
+                Your queue number
+              </p>
+              <h1
+                className={`mt-1 text-[84px] leading-none font-bold tabular-nums tracking-tight ${
+                  isReady ? "text-[#1F1500]" : "text-white"
+                }`}
+              >
+                {ticketData.queueNumber}
+              </h1>
+              {ticketData.isSenior && (
+                <p
+                  className={`mt-3 inline-block rounded-full px-3 py-1 text-sm font-bold ${
+                    isReady ? "bg-[#1F1500] text-[#FFB703]" : "bg-[#FFB703] text-[#1F1500]"
+                  }`}
+                >
+                  Senior priority lane
+                </p>
+              )}
             </div>
-            <p><strong>Receiver:</strong> {ticketData.receiverName || ticketData.name}</p>
-            <p><strong>Relationship:</strong> {ticketData.relationship}</p>
-          </div>
 
-          <div className="pt-2 space-y-2">
-            <button
-              type="button"
-              onClick={handleOpenAnotherForm}
-              className={`w-full py-3 font-bold rounded-xl ${
-                ticketData.status === "dispensed"
-                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                  : "bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-sm font-semibold"
-              }`}
-            >
-              {ticketData.status === "dispensed"
-                ? "Request Another Medicine"
-                : "Fill Out Another Form"}
-            </button>
+            {/* Perforation */}
+            <div className="relative h-0">
+              <span className={`absolute -left-4 -top-4 h-8 w-8 rounded-full ${notchBg}`} />
+              <span className={`absolute -right-4 -top-4 h-8 w-8 rounded-full ${notchBg}`} />
+              <div className="mx-6 border-t-2 border-dashed border-[#C9D6D0]" />
+            </div>
+
+            {/* Status */}
+            <div className="px-6 pt-7 pb-2" role="status" aria-live="polite">
+              <p
+                className={`text-2xl font-bold ${
+                  isReady ? "text-[#8A5A00]" : isDone ? "text-[#0F3D33]" : "text-[#0F3D33]"
+                }`}
+              >
+                {ticketData.status === "waiting" && "Waiting for your turn"}
+                {isReady && "Ready. Go to the window now."}
+                {isDone && "Medicine claimed"}
+              </p>
+              <p className="mt-1 text-[15px] text-[#4B635B]">
+                {ticketData.status === "waiting" &&
+                  "Keep this page open. Your phone will vibrate and ring when it is ready."}
+                {isReady && "Show this number to the pharmacist."}
+                {isDone && "Thank you. You can request another medicine below."}
+              </p>
+            </div>
+
+            {/* Details */}
+            <dl className="px-6 py-5 text-[16px] grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5">
+              <dt className="text-[#4B635B]">Patient</dt>
+              <dd className="font-bold text-[#0F3D33]">
+                {ticketData.name} ({ticketData.age} yrs)
+              </dd>
+              {formattedBirthday && (
+                <>
+                  <dt className="text-[#4B635B]">Birthday</dt>
+                  <dd className="font-bold text-[#0F3D33]">{formattedBirthday}</dd>
+                </>
+              )}
+              <dt className="text-[#4B635B]">Barangay</dt>
+              <dd className="font-bold text-[#0F3D33]">{ticketData.barangay}</dd>
+              <dt className="text-[#4B635B]">Receiver</dt>
+              <dd className="font-bold text-[#0F3D33]">
+                {ticketData.receiverName || ticketData.name}
+                <span className="font-normal text-[#4B635B]"> ({ticketData.relationship})</span>
+              </dd>
+              <dt className="text-[#4B635B]">Medicines</dt>
+              <dd>
+                <ul className="space-y-1">
+                  {ticketMedicines.map((med) => (
+                    <li key={med} className="font-bold text-[#0F3D33]">{med}</li>
+                  ))}
+                </ul>
+              </dd>
+            </dl>
+
+            <div className="px-6 pb-6">
+              <button
+                type="button"
+                onClick={handleOpenAnotherForm}
+                className={`w-full min-h-[52px] rounded-xl font-bold text-[17px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0F3D33]/25 ${
+                  isDone
+                    ? "bg-[#0F3D33] text-white hover:bg-[#0A2B24]"
+                    : "bg-white text-[#0F3D33] border-2 border-[#0F3D33] hover:bg-[#EEF2F0]"
+                }`}
+              >
+                {isDone ? "Request another medicine" : "Start another request"}
+              </button>
+            </div>
           </div>
         </div>
       </div>
     );
   }
 
+  /* ---------------- FORM VIEW ---------------- */
+
   const hasAnyMedicine = form.medicines.length > 0 || medicineInput.trim().length > 0;
 
   return (
-    <div className="min-h-screen bg-slate-100 p-4 flex justify-center">
+    <div className="pp-root min-h-screen bg-[#E9EFEC] px-4 py-6 flex justify-center">
+      <style>{FONT_CSS}</style>
       <div className="w-full max-w-md space-y-4">
         {recentTickets.length > 0 && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Your Recent Queue Numbers
-            </p>
-            <div className="flex flex-wrap gap-2">
+          <div className="rounded-2xl bg-white p-4 shadow-[0_6px_20px_-12px_rgba(15,61,51,0.35)]">
+            <p className="text-[15px] font-bold text-[#0F3D33]">Your active queue numbers</p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
               {recentTickets.map((item) => (
                 <RecentTicketPill
                   key={item.id}
@@ -475,159 +540,181 @@ export default function PatientPortal() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="bg-white w-full rounded-2xl shadow-md p-6 space-y-4">
-          <div className="border-b pb-3">
-            <h1 className="text-xl font-bold text-slate-800">Concepcion Medicine Request</h1>
-            <p className="text-xs text-slate-500">Fill out clearly to get your queue number</p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Patient Full Name</label>
-            <input
-              required
-              type="text"
-              placeholder="e.g. Juan Dela Cruz"
-              className="mt-1 w-full p-3 border rounded-xl text-base"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-semibold text-slate-700">Birthday</label>
-              <input
-                required
-                type="date"
-                max={new Date().toISOString().split("T")[0]}
-                className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-                value={form.birthday}
-                onChange={handleBirthdayChange}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-slate-700">Age</label>
-              <input
-                required
-                type="number"
-                min="0"
-                max="120"
-                placeholder="Auto-filled or type age"
-                className="mt-1 w-full p-3 border rounded-xl text-base"
-                value={form.age}
-                onChange={(e) => setForm({ ...form, age: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Barangay</label>
-            <select
-              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-              value={form.barangay}
-              onChange={(e) => setForm({ ...form, barangay: e.target.value })}
-            >
-              {BARANGAYS.map((b) => (
-                <option key={b} value={b}>{b}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="space-y-2 min-w-0">
-            <label className="block text-sm font-semibold text-slate-700">
-              Medicines Needed ({form.medicines.length} added)
-            </label>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={medicineInput}
-                onChange={(e) => setMedicineInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addMedicine(medicineInput);
-                  }
-                }}
-                placeholder="Type medicine name & dosage (e.g. Losartan 50 mg)"
-                className="flex-1 min-w-0 p-3 border rounded-xl text-base"
-              />
-              <button
-                type="button"
-                onClick={() => addMedicine(medicineInput)}
-                className="px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl shrink-0"
-              >
-                Add
-              </button>
-            </div>
-            <p className="text-xs text-slate-500">
-              Type a medicine and tap <strong>Add</strong> or press Enter to list multiple medicines.
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-3xl bg-white overflow-hidden shadow-[0_10px_30px_-12px_rgba(15,61,51,0.35)]"
+        >
+          <header className="bg-[#0F3D33] px-6 py-6">
+            <p className="text-[15px] text-[#B9D3C9]">Concepcion LGU Pharmacy</p>
+            <h1 className="mt-1 text-[28px] leading-tight font-bold text-white">
+              Request medicines
+            </h1>
+            <p className="mt-1.5 text-[15px] text-[#D5E5DE]">
+              Fill this in to get your queue number. Seniors (60+) are placed in the priority lane.
             </p>
+          </header>
 
-            {form.medicines.length > 0 && (
-              <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                {form.medicines.map((med) => (
-                  <div
-                    key={med}
-                    className="flex items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200 text-sm"
-                  >
-                    <span className="font-medium text-slate-800">{med}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeMedicine(med)}
-                      className="text-xs font-semibold text-red-600 hover:text-red-800"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
+          <div className="px-6 py-7 space-y-8">
+            <Section title="About the patient">
+              <div>
+                <label className={label} htmlFor="pp-name">Full name</label>
+                <input
+                  id="pp-name"
+                  required
+                  type="text"
+                  autoComplete="name"
+                  placeholder="Juan Dela Cruz"
+                  className={field}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
               </div>
-            )}
-          </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Receiver</label>
-            <input
-              required={form.relationship !== "Self"}
-              disabled={form.relationship === "Self"}
-              type="text"
-              placeholder={
-                form.relationship === "Self"
-                  ? form.name || "Same as patient (Self)"
-                  : "Full name of person claiming medicine"
-              }
-              className="mt-1 w-full p-3 border rounded-xl text-base disabled:bg-slate-100 disabled:text-slate-500"
-              value={form.relationship === "Self" ? form.name : form.receiverName}
-              onChange={(e) => setForm({ ...form, receiverName: e.target.value })}
-            />
-          </div>
+              <div className="grid grid-cols-[1fr_6.5rem] gap-3">
+                <div>
+                  <label className={label} htmlFor="pp-bday">Birthday</label>
+                  <input
+                    id="pp-bday"
+                    required
+                    type="date"
+                    max={new Date().toISOString().split("T")[0]}
+                    className={field}
+                    value={form.birthday}
+                    onChange={handleBirthdayChange}
+                  />
+                </div>
+                <div>
+                  <label className={label} htmlFor="pp-age">Age</label>
+                  <input
+                    id="pp-age"
+                    required
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max="120"
+                    placeholder="Auto"
+                    className={field}
+                    value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })}
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-slate-700">Relationship to Patient</label>
-            <select
-              className="mt-1 w-full p-3 border rounded-xl text-base bg-white"
-              value={form.relationship}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  relationship: e.target.value,
-                  receiverName: e.target.value === "Self" ? prev.name : prev.receiverName,
-                }))
-              }
+              <div>
+                <label className={label} htmlFor="pp-brgy">Barangay</label>
+                <select
+                  id="pp-brgy"
+                  className={field}
+                  value={form.barangay}
+                  onChange={(e) => setForm({ ...form, barangay: e.target.value })}
+                >
+                  {BARANGAYS.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+            </Section>
+
+            <Section title="Medicines needed">
+              <div>
+                <label className={label} htmlFor="pp-med">
+                  Medicine name and dosage
+                </label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="pp-med"
+                    type="text"
+                    value={medicineInput}
+                    onChange={(e) => setMedicineInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addMedicine(medicineInput);
+                      }
+                    }}
+                    placeholder="Losartan 50 mg"
+                    className={`${field} !mt-0 flex-1 min-w-0`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addMedicine(medicineInput)}
+                    className="min-h-[52px] px-5 rounded-xl bg-[#0F3D33] hover:bg-[#0A2B24] text-white font-bold shrink-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0F3D33]/25"
+                  >
+                    Add
+                  </button>
+                </div>
+                <p className="mt-1.5 text-sm text-[#4B635B]">
+                  Tap Add after each medicine to list more than one.
+                </p>
+              </div>
+
+              {form.medicines.length > 0 && (
+                <ul className="rounded-xl border-2 border-[#C9D6D0] divide-y divide-[#E3EAE6]">
+                  {form.medicines.map((med) => (
+                    <li key={med} className="flex items-center justify-between gap-3 pl-4 pr-1 py-1">
+                      <span className="font-bold text-[#0F3D33] break-words min-w-0">{med}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeMedicine(med)}
+                        aria-label={`Remove ${med}`}
+                        className="min-h-[44px] px-3 text-[15px] font-bold text-[#B3261E] hover:bg-[#FDECEA] rounded-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#B3261E]/20"
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+
+            <Section title="Who will claim it">
+              <div>
+                <label className={label} htmlFor="pp-rel">Relationship to patient</label>
+                <select
+                  id="pp-rel"
+                  className={field}
+                  value={form.relationship}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      relationship: e.target.value,
+                      receiverName: e.target.value === "Self" ? prev.name : prev.receiverName,
+                    }))
+                  }
+                >
+                  {["Self", "Parent", "Spouse", "Child", "Sibling", "Representative"].map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className={label} htmlFor="pp-recv">Receiver's full name</label>
+                <input
+                  id="pp-recv"
+                  required={form.relationship !== "Self"}
+                  disabled={form.relationship === "Self"}
+                  type="text"
+                  placeholder={
+                    form.relationship === "Self"
+                      ? form.name || "Same as the patient"
+                      : "Name of the person claiming"
+                  }
+                  className={field}
+                  value={form.relationship === "Self" ? form.name : form.receiverName}
+                  onChange={(e) => setForm({ ...form, receiverName: e.target.value })}
+                />
+              </div>
+            </Section>
+
+            <button
+              disabled={loading || !hasAnyMedicine}
+              type="submit"
+              className="w-full min-h-[60px] rounded-2xl bg-[#FFB703] hover:bg-[#F2A900] text-[#1F1500] font-bold text-xl shadow-[0_4px_0_0_#B37F00] active:translate-y-[2px] active:shadow-[0_2px_0_0_#B37F00] disabled:opacity-45 disabled:shadow-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0F3D33]/30"
             >
-              {["Self", "Parent", "Spouse", "Child", "Sibling", "Representative"].map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
+              {loading ? "Getting your number…" : "Get my queue number"}
+            </button>
           </div>
-
-          <button
-            disabled={loading || !hasAnyMedicine}
-            type="submit"
-            className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-lg rounded-xl shadow disabled:opacity-50"
-          >
-            {loading ? "Submitting..." : "Get Queue Number"}
-          </button>
         </form>
       </div>
     </div>
