@@ -108,6 +108,68 @@ function normalizeDateQuery(raw) {
   return cleaned;
 }
 
+/* ---------- Presentational components ---------- */
+
+const inputClass =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30";
+
+function StatCard({ label, value, accent }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${accent}`} />
+        <p className="text-xs font-medium text-slate-500 sm:text-sm">{label}</p>
+      </div>
+      <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900 sm:text-3xl">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function TabButton({ active, onClick, children, count }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition sm:flex-none ${
+        active
+          ? "bg-white text-slate-900 shadow-sm"
+          : "text-slate-600 hover:text-slate-900"
+      }`}
+    >
+      {children}
+      <span
+        className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+          active ? "bg-emerald-100 text-emerald-800" : "bg-slate-300/60 text-slate-600"
+        }`}
+      >
+        {count}
+      </span>
+    </button>
+  );
+}
+
+function EmptyState({ title, hint }) {
+  return (
+    <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+      <p className="text-base font-semibold text-slate-700">{title}</p>
+      {hint && <p className="mt-1 text-sm text-slate-500">{hint}</p>}
+    </div>
+  );
+}
+
+function PatientMeta({ req }) {
+  const formattedBday = formatBirthday(req.birthday);
+  return (
+    <p className="text-sm text-slate-500">
+      Age {req.age}
+      {formattedBday ? ` · Born ${formattedBday}` : ""} · Brgy. {req.barangay}
+    </p>
+  );
+}
+
 export default function PharmacistDashboard() {
   const [requests, setRequests] = useState([]);
   const [dispensedRequests, setDispensedRequests] = useState([]);
@@ -116,6 +178,7 @@ export default function PharmacistDashboard() {
   const [philhealthDrafts, setPhilhealthDrafts] = useState({});
   const [facilityDrafts, setFacilityDrafts] = useState({});
   const [savingId, setSavingId] = useState(null);
+  const [activeTab, setActiveTab] = useState("queue");
   const saveTimersRef = useRef({});
 
   useEffect(() => {
@@ -286,151 +349,188 @@ export default function PharmacistDashboard() {
 
   const hasDispensedFilter = Boolean(nameFilter.trim() || dateFilter.trim());
 
-  return (
-    <div className="min-h-screen bg-slate-100 p-6">
-      <div className="max-w-5xl mx-auto space-y-10">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 mb-6">
-            Concepcion Pharmacy — Live Request Queue ({requests.length})
-          </h1>
+  const waitingCount = requests.filter((r) => r.status === "waiting").length;
+  const readyCount = requests.filter((r) => r.status === "ready").length;
+  const seniorCount = requests.filter((r) => r.isSenior).length;
+  const todayLabel = formatFullDispensedDate(null);
+  const dispensedTodayCount = dispensedRequests.filter(
+    (r) => formatFullDispensedDate(r.dispensedAt) === todayLabel
+  ).length;
 
-          {requests.length === 0 ? (
-            <div className="bg-white p-10 rounded-2xl text-center text-slate-500">
-              No pending medicine requests right now.
-            </div>
+  const renderDraftInput = (req, field, label, drafts, setDrafts) => (
+    <label className="block">
+      <span className="mb-1 block text-xs font-semibold text-slate-600">{label}</span>
+      <input
+        type="text"
+        placeholder={`Enter ${label}`}
+        value={drafts[req.id] ?? req[field] ?? ""}
+        onChange={(e) => {
+          const nextVal = e.target.value;
+          setDrafts((prev) => ({ ...prev, [req.id]: nextVal }));
+          scheduleAutoSave(req.id, field, nextVal);
+        }}
+        onBlur={(e) => persistField(req.id, field, e.target.value)}
+        className={inputClass}
+      />
+    </label>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800">
+      <header className="bg-emerald-800 text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-2 px-4 py-5 sm:px-6">
+          <div>
+            <h1 className="text-xl font-bold sm:text-2xl">Concepcion Pharmacy</h1>
+            <p className="text-sm text-emerald-100">Pharmacist Dashboard</p>
+          </div>
+          <p className="text-sm font-medium text-emerald-100">{todayLabel}</p>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard label="Waiting" value={waitingCount} accent="bg-slate-400" />
+          <StatCard label="Ready for pickup" value={readyCount} accent="bg-blue-500" />
+          <StatCard label="Seniors in queue" value={seniorCount} accent="bg-amber-500" />
+          <StatCard label="Dispensed today" value={dispensedTodayCount} accent="bg-emerald-600" />
+        </section>
+
+        <nav className="flex gap-1 rounded-xl bg-slate-200/70 p-1 sm:inline-flex">
+          <TabButton
+            active={activeTab === "queue"}
+            onClick={() => setActiveTab("queue")}
+            count={requests.length}
+          >
+            Live Queue
+          </TabButton>
+          <TabButton
+            active={activeTab === "dispensed"}
+            onClick={() => setActiveTab("dispensed")}
+            count={dispensedRequests.length}
+          >
+            Dispensed
+          </TabButton>
+        </nav>
+
+        {activeTab === "queue" &&
+          (requests.length === 0 ? (
+            <EmptyState
+              title="No pending medicine requests"
+              hint="New requests will appear here automatically."
+            />
           ) : (
-            <div className="grid md:grid-cols-2 gap-4">
+            <section className="grid items-start gap-4 md:grid-cols-2">
               {requests.map((req) => {
-                const currentPhilhealth =
-                  philhealthDrafts[req.id] ?? req.philhealthId ?? "";
-                const currentFacility =
-                  facilityDrafts[req.id] ?? req.facility ?? "";
-                const formattedBday = formatBirthday(req.birthday);
+                const isReady = req.status === "ready";
 
                 return (
-                  <div
+                  <article
                     key={req.id}
-                    className={`bg-white p-5 rounded-2xl shadow border-l-8 ${
-                      req.isSenior ? "border-amber-500" : "border-emerald-600"
+                    className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+                      isReady ? "border-blue-300 ring-2 ring-blue-100" : "border-slate-200"
                     }`}
                   >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <span className="text-2xl font-extrabold text-slate-900">
+                    <div
+                      className={`flex items-center justify-between gap-2 border-b px-4 py-2 ${
+                        req.isSenior
+                          ? "border-amber-200 bg-amber-50"
+                          : "border-slate-100 bg-slate-50"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-2xl font-extrabold tabular-nums text-slate-900">
                           {req.queueNumber}
                         </span>
                         {req.isSenior && (
-                          <span className="ml-2 px-2 py-0.5 bg-amber-100 text-amber-800 text-xs font-bold rounded">
+                          <span className="rounded-md bg-amber-500 px-2 py-0.5 text-xs font-bold text-white">
                             SENIOR PRIORITY
                           </span>
                         )}
-                        <h2 className="text-lg font-bold text-slate-800 mt-1">{req.name}</h2>
-                        <p className="text-sm text-slate-500">
-                          Age: {req.age}
-                          {formattedBday ? ` • Bday: ${formattedBday}` : ""} • Brgy. {req.barangay}
-                        </p>
                       </div>
-                      <span className="px-3 py-1 rounded-full text-xs font-bold uppercase bg-blue-100 text-blue-800">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${
+                          isReady ? "bg-blue-600 text-white" : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
                         {req.status}
                       </span>
                     </div>
 
-                    <div className="mt-4 p-3 bg-slate-50 rounded-xl border text-sm space-y-2.5">
-                      <p className="text-base font-bold text-emerald-700">💊 {req.medicine}</p>
-                      <p>
-                        <strong>Claimant:</strong> {req.relationship}
-                      </p>
-
+                    <div className="space-y-4 p-4">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          PhilHealth Number
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Enter PhilHealth number"
-                          value={currentPhilhealth}
-                          onChange={(e) => {
-                            const nextVal = e.target.value;
-                            setPhilhealthDrafts((prev) => ({
-                              ...prev,
-                              [req.id]: nextVal,
-                            }));
-                            scheduleAutoSave(req.id, "philhealthId", nextVal);
-                          }}
-                          onBlur={(e) => persistField(req.id, "philhealthId", e.target.value)}
-                          className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
+                        <h2 className="text-lg font-bold text-slate-900">{req.name}</h2>
+                        <PatientMeta req={req} />
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-600 mb-1">
-                          Facility
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Enter facility"
-                          value={currentFacility}
-                          onChange={(e) => {
-                            const nextVal = e.target.value;
-                            setFacilityDrafts((prev) => ({
-                              ...prev,
-                              [req.id]: nextVal,
-                            }));
-                            scheduleAutoSave(req.id, "facility", nextVal);
-                          }}
-                          onBlur={(e) => persistField(req.id, "facility", e.target.value)}
-                          className="w-full px-3 py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
+                      <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2.5">
+                        <p className="text-base font-bold text-emerald-800">💊 {req.medicine}</p>
+                        <p className="mt-0.5 text-sm text-slate-600">
+                          Claimant: <span className="font-semibold">{req.relationship}</span>
+                        </p>
                       </div>
-                    </div>
 
-                    <div className="mt-4 flex gap-2">
-                      {req.status === "waiting" && (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {renderDraftInput(
+                          req,
+                          "philhealthId",
+                          "PhilHealth number",
+                          philhealthDrafts,
+                          setPhilhealthDrafts
+                        )}
+                        {renderDraftInput(
+                          req,
+                          "facility",
+                          "Facility",
+                          facilityDrafts,
+                          setFacilityDrafts
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        {req.status === "waiting" && (
+                          <button
+                            type="button"
+                            disabled={savingId === req.id}
+                            onClick={() => updateStatus(req.id, "ready", req)}
+                            className="flex-1 rounded-xl bg-blue-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            Call Patient (Ready)
+                          </button>
+                        )}
                         <button
+                          type="button"
                           disabled={savingId === req.id}
-                          onClick={() => updateStatus(req.id, "ready", req)}
-                          className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold rounded-xl"
+                          onClick={() => updateStatus(req.id, "dispensed", req)}
+                          className="flex-1 rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
-                          Call Patient (Ready)
+                          Mark Dispensed
                         </button>
-                      )}
-                      <button
-                        disabled={savingId === req.id}
-                        onClick={() => updateStatus(req.id, "dispensed", req)}
-                        className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold rounded-xl"
-                      >
-                        Mark Dispensed
-                      </button>
+                      </div>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
-            </div>
-          )}
-        </div>
+            </section>
+          ))}
 
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-xl font-bold text-slate-800">
-                Dispensed Patients ({filteredDispensedRequests.length})
-              </h2>
+        {activeTab === "dispensed" && (
+          <section className="space-y-5">
+            <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center">
               <input
-                type="text"
+                type="search"
+                aria-label="Search patient name"
                 placeholder="Search patient name..."
                 value={nameFilter}
                 onChange={(e) => setNameFilter(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className={`${inputClass} sm:flex-1`}
               />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                placeholder="Filter date (e.g. 12/6/26)"
+                aria-label="Filter by date"
+                placeholder="Date (e.g. 12/6/26)"
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value)}
-                className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className={`${inputClass} sm:w-52`}
               />
               {hasDispensedFilter && (
                 <button
@@ -439,7 +539,7 @@ export default function PharmacistDashboard() {
                     setNameFilter("");
                     setDateFilter("");
                   }}
-                  className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-semibold rounded-xl"
+                  className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
                 >
                   Clear
                 </button>
@@ -448,98 +548,82 @@ export default function PharmacistDashboard() {
                 type="button"
                 onClick={handleExportToExcel}
                 disabled={filteredDispensedRequests.length === 0}
-                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-sm font-semibold rounded-xl shadow-sm"
+                className="whitespace-nowrap rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-40"
               >
-                Export to Excel (.xlsx)
+                Export to Excel ({filteredDispensedRequests.length})
               </button>
             </div>
-          </div>
 
-          {groupedDispensedByDate.length === 0 ? (
-            <div className="bg-white p-6 rounded-2xl text-center text-slate-500 border">
-              {hasDispensedFilter
-                ? `No dispensed patients found${
-                    nameFilter.trim() ? ` matching "${nameFilter.trim()}"` : ""
-                  }${dateFilter.trim() ? ` for "${dateFilter.trim()}"` : ""}.`
-                : "No dispensed patients yet."}
-            </div>
-          ) : (
-            <div className="space-y-7">
-              {groupedDispensedByDate.map((group) => (
-                <div key={group.dateLabel} className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-slate-300 pb-2">
-                    <h3 className="text-lg font-bold text-slate-800">
-                      {group.dateLabel}
-                    </h3>
+            {groupedDispensedByDate.length === 0 ? (
+              <EmptyState
+                title={
+                  hasDispensedFilter
+                    ? "No matching records"
+                    : "No dispensed patients yet"
+                }
+                hint={hasDispensedFilter ? "Try a different name or date." : ""}
+              />
+            ) : (
+              groupedDispensedByDate.map((group) => (
+                <div key={group.dateLabel}>
+                  <div className="mb-2 flex items-baseline justify-between px-1">
+                    <h3 className="font-bold text-slate-800">{group.dateLabel}</h3>
                     <span className="text-xs font-semibold text-slate-500">
                       {group.items.length} {group.items.length === 1 ? "record" : "records"}
                     </span>
                   </div>
 
-                  <div className="grid md:grid-cols-2 gap-4">
+                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
                     {group.items.map((req) => {
-                      const formattedBday = formatBirthday(req.birthday);
                       const dispensedTime = formatDispensedTime(req.dispensedAt);
 
                       return (
-                        <div
+                        <li
                           key={req.id}
-                          className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 opacity-90"
+                          className="grid gap-2 p-4 hover:bg-slate-50 md:grid-cols-[5rem_1fr_1fr_8rem] md:items-start md:gap-4"
                         >
-                          <div className="flex justify-between items-start">
-                            <div>
-                              <span className="text-lg font-extrabold text-slate-800">
-                                {req.queueNumber}
-                              </span>
-                              <span className="ml-2 text-base font-bold text-slate-800">
-                                {req.name}
-                              </span>
-                              <p className="text-xs text-slate-500 mt-0.5">
-                                Age: {req.age}
-                                {formattedBday ? ` • Bday: ${formattedBday}` : ""} • Brgy. {req.barangay}
-                              </p>
-                            </div>
-                            <span className="px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-800">
-                              DISPENSED
-                            </span>
+                          <span className="text-lg font-extrabold tabular-nums text-slate-900">
+                            {req.queueNumber}
+                          </span>
+
+                          <div>
+                            <p className="font-bold text-slate-900">{req.name}</p>
+                            <PatientMeta req={req} />
                           </div>
 
-                          <div className="mt-3 pt-3 border-t text-sm text-slate-700 space-y-1">
+                          <div className="text-sm">
                             <p className="font-semibold text-emerald-700">💊 {req.medicine}</p>
                             {req.philhealthId && (
-                              <p className="text-xs text-slate-600">
-                                <strong>PhilHealth:</strong> {req.philhealthId}
-                              </p>
+                              <p className="text-slate-500">PhilHealth: {req.philhealthId}</p>
                             )}
                             {req.facility && (
-                              <p className="text-xs text-slate-600">
-                                <strong>Facility:</strong> {req.facility}
-                              </p>
+                              <p className="text-slate-500">Facility: {req.facility}</p>
                             )}
-                            <p className="text-xs font-medium text-slate-600 pt-1">
-                              Date Dispensed: {formatDispensedDate(req.dispensedAt)}
-                              {dispensedTime ? ` • Time: ${dispensedTime}` : ""}
-                            </p>
                           </div>
 
-                          <div className="mt-3 pt-3 border-t flex justify-end">
+                          <div className="flex items-center justify-between gap-2 md:flex-col md:items-end">
+                            <p className="text-xs font-medium text-slate-500 md:text-right">
+                              {formatDispensedDate(req.dispensedAt)}
+                              {dispensedTime ? ` · ${dispensedTime}` : ""}
+                            </p>
                             <button
+                              type="button"
                               onClick={() => deleteRequest(req.id, req.queueNumber, req.name)}
-                              className="px-3 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold rounded-lg border border-red-200"
+                              className="rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
                             >
                               Delete
                             </button>
                           </div>
-                        </div>
+                        </li>
                       );
                     })}
-                  </div>
+                  </ul>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+              ))
+            )}
+          </section>
+        )}
+      </main>
     </div>
   );
 }
