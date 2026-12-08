@@ -1,3 +1,4 @@
+import RequirePharmacist from "./pages/RequirePharmacist";
 import { exportDispensedToExcel } from "../utils/exportExcel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { db } from "../firebase";
