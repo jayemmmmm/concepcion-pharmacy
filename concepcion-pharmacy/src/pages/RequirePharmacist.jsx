@@ -6,15 +6,19 @@ import {
   signInWithEmailAndPassword,
   signOut,
 } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 
 const auth = getAuth(db.app);
+
+// Emails allowed to become pharmacists automatically on first sign in.
+// The Firestore rules must list the same emails, because the rules are what enforce this.
+const ADMIN_EMAILS = ["jayemdizon93@gmail.com"];
 
 const fieldClass =
   "mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-base text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30";
 
 export default function RequirePharmacist({ children }) {
-  const [status, setStatus] = useState("checking"); // checking | signedOut | allowed
+  const [status, setStatus] = useState("checking");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -28,14 +32,23 @@ export default function RequirePharmacist({ children }) {
       }
       setStatus("checking");
       try {
-        const snap = await getDoc(doc(db, "pharmacists", user.uid));
+        const ref = doc(db, "pharmacists", user.uid);
+        let snap = await getDoc(ref);
+        if (!snap.exists() && ADMIN_EMAILS.includes(user.email)) {
+          await setDoc(ref, {
+            email: user.email,
+            createdAt: serverTimestamp(),
+          });
+          snap = await getDoc(ref);
+        }
         if (snap.exists()) {
           setError("");
           setStatus("allowed");
           return;
         }
         setError("This account is not authorized for the pharmacy dashboard.");
-      } catch {
+      } catch (err) {
+        console.error(err);
         setError("Could not verify your account. Check your connection and try again.");
       }
       await signOut(auth);
@@ -50,6 +63,7 @@ export default function RequirePharmacist({ children }) {
       await signInWithEmailAndPassword(auth, email.trim(), password);
       setPassword("");
     } catch (err) {
+      console.error(err);
       if (err.code === "auth/too-many-requests") {
         setError("Too many attempts. Please wait a few minutes.");
       } else if (err.code === "auth/network-request-failed") {
