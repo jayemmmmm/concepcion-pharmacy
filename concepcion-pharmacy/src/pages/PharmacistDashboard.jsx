@@ -1,7 +1,7 @@
-
 import { exportDispensedToExcel } from "../utils/exportExcel";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { db } from "../firebase";
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { auth, db } from "../firebase";
 import {
   collection,
   query,
@@ -171,7 +171,7 @@ function PatientMeta({ req }) {
   );
 }
 
-export default function PharmacistDashboard() {
+export default function PharmacistDashboard({ userEmail, onSignOut }) {
   const [requests, setRequests] = useState([]);
   const [dispensedRequests, setDispensedRequests] = useState([]);
   const [nameFilter, setNameFilter] = useState("");
@@ -180,7 +180,20 @@ export default function PharmacistDashboard() {
   const [facilityDrafts, setFacilityDrafts] = useState({});
   const [savingId, setSavingId] = useState(null);
   const [activeTab, setActiveTab] = useState("queue");
+  const [authEmail, setAuthEmail] = useState(userEmail || "");
+  const [signingOut, setSigningOut] = useState(false);
   const saveTimersRef = useRef({});
+
+  useEffect(() => {
+    if (userEmail) {
+      setAuthEmail(userEmail);
+      return;
+    }
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      setAuthEmail(currentUser?.email || "");
+    });
+    return () => unsubAuth();
+  }, [userEmail]);
 
   useEffect(() => {
     const activeQuery = query(
@@ -348,6 +361,20 @@ export default function PharmacistDashboard() {
     });
   };
 
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      if (typeof onSignOut === "function") {
+        await onSignOut();
+      } else {
+        await signOut(auth);
+      }
+    } catch (err) {
+      console.error("Failed to sign out:", err);
+      setSigningOut(false);
+    }
+  };
+
   const hasDispensedFilter = Boolean(nameFilter.trim() || dateFilter.trim());
 
   const waitingCount = requests.filter((r) => r.status === "waiting").length;
@@ -379,12 +406,30 @@ export default function PharmacistDashboard() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <header className="bg-emerald-800 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-2 px-4 py-5 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-6">
           <div>
             <h1 className="text-xl font-bold sm:text-2xl">Concepcion Pharmacy</h1>
             <p className="text-sm text-emerald-100">Pharmacist Dashboard</p>
           </div>
-          <p className="text-sm font-medium text-emerald-100">{todayLabel}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm font-medium text-emerald-100">{todayLabel}</span>
+            {authEmail && (
+              <>
+                <span className="h-4 w-px bg-emerald-600" aria-hidden="true" />
+                <span className="text-sm text-emerald-50" title={authEmail}>
+                  {authEmail}
+                </span>
+              </>
+            )}
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              className="rounded-lg border border-emerald-400/50 bg-emerald-900/60 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-950 disabled:opacity-50"
+            >
+              {signingOut ? "Signing out..." : "Sign out"}
+            </button>
+          </div>
         </div>
       </header>
 
