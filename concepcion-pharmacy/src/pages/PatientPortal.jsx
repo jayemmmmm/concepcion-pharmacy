@@ -545,12 +545,11 @@ export default function PatientPortal() {
           className="rounded-3xl bg-white overflow-hidden shadow-[0_10px_30px_-12px_rgba(15,61,51,0.35)]"
         >
           <header className="bg-[#0F3D33] px-6 py-6">
-            <p className="text-[15px] text-[#B9D3C9]">Concepcion LGU Pharmacy</p>
-            <h1 className="mt-1 text-[28px] leading-tight font-bold text-white">
-              Request medicines
+            <h1 className="text-[28px] leading-tight font-bold text-white">
+              Concepcion Medicine Request
             </h1>
             <p className="mt-1.5 text-[15px] text-[#D5E5DE]">
-              Fill this in to get your queue number. Seniors (60+) are placed in the priority lane.
+              Fill out clearly to get your queue number
             </p>
           </header>
 
