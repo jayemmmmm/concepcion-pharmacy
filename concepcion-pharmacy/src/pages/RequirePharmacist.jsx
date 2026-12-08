@@ -31,10 +31,14 @@ export default function RequirePharmacist({ children }) {
         return;
       }
       setStatus("checking");
+      console.log("v2 check:", user.email, user.uid);
       try {
         const ref = doc(db, "pharmacists", user.uid);
         let snap = await getDoc(ref);
-        if (!snap.exists() && ADMIN_EMAILS.includes(user.email)) {
+        if (
+          !snap.exists() &&
+          ADMIN_EMAILS.includes((user.email || "").toLowerCase())
+        ) {
           await setDoc(ref, {
             email: user.email,
             createdAt: serverTimestamp(),
